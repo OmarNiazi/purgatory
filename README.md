@@ -1,58 +1,65 @@
-# CS Lawn
+# Purgatory
 
-A walkable, multiplayer 3D version of the CS Lawn at FAST-NUCES Islamabad. Runs in a browser.
+I'm rebuilding the FAST-NUCES Islamabad campus as a multiplayer 3D game that runs in the browser. You type a name, pick a shirt and walk out onto the CS Lawn with whoever else is online. You can run, jump and chat.
 
-## Play
+So far it has the lawn, the gardens, the courts and the outsides of Blocks A to D, with the ramp and stairs that connect the three levels. Past the walls you can see the Margalla ridge, Faisal Mosque, Centaurus and the Rawalpindi skyline, each in its real direction. You can't go inside any building yet. The plan is to open the library first and fill it with past papers.
 
-```
+There are no 3D models or image files in here. Every building, tree and texture is drawn in code when the page loads, so the whole game is about a 230 KB download.
+
+## Controls
+
+| Key | What it does |
+|---|---|
+| W A S D or arrows | Walk |
+| Shift | Run |
+| Space | Jump |
+| Mouse | Look around (click first), scroll to zoom |
+| Enter | Chat |
+| F3 | Frame rate and position |
+
+You need a keyboard. Phones can open it and join, but they can't walk yet.
+
+## How to run it
+
+You need Node 22.18 or newer.
+
+```Shell
 npm install
 npm run play
 ```
 
-Open http://localhost:4173 on this computer. On another computer on the same Wi-Fi, open the "Network" link that the command prints.
+Then open http://localhost:4173. To join from another computer on the same Wi-Fi, use the "Network" address it prints.
 
-W A S D to walk, Shift to run, Space to jump, click to look around, Enter to chat, F3 for speed numbers.
+If nobody is around, this sends in 20 bots that wander about and chat:
 
-## Online
+```Shell
+npm run bots -- 20 http://localhost:4173
+```
 
-Live at https://fast-campus.omarniazi.workers.dev on Cloudflare's free plan.
+To work on the code, use `npm run dev` instead. It runs on http://localhost:5173 and reloads when you save. `npm test` and `npm run typecheck` take about a second each.
 
-- `npm run deploy` builds and publishes the current code. If it says you are not signed in, run `npx cf auth login` first.
-- The free plan allows 100,000 requests a day, shared by every Worker in the account. A walking player uses about 1,800 an hour. When it runs out, multiplayer stops until 00:00 UTC (5 am in Pakistan).
-- Anyone with the link can join and chat. There is no login or moderation yet.
+## What's in here
 
-## Work on it
+- `src/`: the game, in TypeScript and Three.js
+- `shared/`: the campus layout, collisions and the messages players send. To move a tree or a bench, edit `shared/placement.ts`.
+- `server/`: the multiplayer room, which runs on a Cloudflare Worker
+- `scripts/` and `tests/`: the bots and the tests
 
-- `npm run dev` starts it on http://localhost:5173 and reloads when you save. This one only answers on this computer.
-- `npm test` and `npm run typecheck` check it.
-- `npm run bots -- 20 http://localhost:4173` sends in 20 test players.
+There's more in the docs:
 
-## Where things are
+- [How it works](docs/architecture.md)
+- [The campus, the levels and the city around it](docs/world.md)
+- [Publishing it, and what the free plan allows](docs/deploy.md)
+- [Why it's built this way](docs/decisions.md)
 
-- `shared/world.ts`: the layout in metres. Move a tree, bench or building here.
-- `src/blocks.ts`: Blocks C and D. `src/older.ts`: Blocks A and B. `src/levels.ts`: the ramp, stairs, railings, grass bank and pergola. `src/campus.ts`: materials, the ground and the courts. `src/props.ts`: benches, tables, gazebos, lamps and plants.
-- `src/horizon.ts`: everything outside the walls, put together from `src/land.ts` (the plain, the Margalla Hills, the haze) and `src/city.ts` (buildings, trees, pylons, landmarks). `src/horizon-data.ts` holds the positions. Add or move a landmark in its `LANDMARKS` list, by latitude and longitude.
-- `shared/collide.ts`: walking, stairs, slopes and walls.
-- `server/room.ts`: the multiplayer rules. `server/worker.ts` runs them on Cloudflare.
+## Notes
 
-## Levels
+Parts of the campus are guesses. The lawn, the gardens and Blocks A, B and C follow their outlines on OpenStreetMap. Block D and the courts are estimated from satellite views, heights are by eye, and the backs of the buildings are mostly made up. If you study here, you'll spot things that are off.
 
-Set at the top of `shared/world.ts`. Each step is half a floor, taken as 1.9 m (`HALF_FLOOR`).
-
-- `LIBRARY`, +1.9 m: Block C's ground floor.
-- 0 m: the CS Lawn, the garden and the front of Block B.
-- `LOW`, -1.9 m: the tables in front of Block C, its basement and the front of Block D.
-
-`groundAt(x, z)` gives the ground height anywhere. Steps, bridges, walls and railings are boxes in `SOLIDS`.
-
-## Outside the walls
-
-Everything stands in its true direction and at its true size, seen from the campus. +x is bearing 58.6°, along the front of Block C. The gates face 328.6°, and Rawalpindi lies behind Blocks C and D.
-
-- Slower computers draw fewer buildings and trees. `city` in `LEVELS` in `src/main.ts` sets how many.
-- Placed by eye, because OpenStreetMap does not have them: the buildings right next to the campus, the flats in G-11/4, the tower block with a crane, the water tank by the highway and the radio mast by the Islamic University.
-- Streets without mapped houses are filled in with typical ones. Faisal Mosque's minarets are drawn 8 m thick so they can be seen from 8 km away.
+There's no login or moderation. Anyone with the link can join under any name, and the lawn holds 40 people at a time.
 
 ## Credits
 
-Building, road and lawn outlines, inside and outside the campus: © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), ODbL. The shape of the hills: NASA SRTM height data, through [Open Topo Data](https://www.opentopodata.org/). The buildings were modelled by eye from a [2022 campus tour video](https://www.youtube.com/watch?v=DuxVX27-YRQ), public Instagram posts by [@fast.clicks](https://www.instagram.com/fast.clicks/) and [@__fasthetic](https://www.instagram.com/__fasthetic/), the [university's own photos](https://isb.nu.edu.pk/assets/img/education/campus-8.webp) and satellite views; no picture from them is used in the game. Everything is drawn in code.
+- Building, road and lawn outlines: © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), ODbL.
+- The shape of the hills: NASA SRTM height data, through [Open Topo Data](https://www.opentopodata.org/).
+- The buildings are modelled by eye from satellite views, a [2022 campus tour video](https://www.youtube.com/watch?v=DuxVX27-YRQ), the [university's own photos](https://isb.nu.edu.pk/assets/img/education/campus-8.webp) and public Instagram posts by [@fast.clicks](https://www.instagram.com/fast.clicks/) and [@__fasthetic](https://www.instagram.com/__fasthetic/). None of their pictures are used in the game.

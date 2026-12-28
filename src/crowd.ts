@@ -1,7 +1,7 @@
 /** Draws every person with one set of instanced body parts, so 40 players cost the same draw calls as one. */
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
-import { MAX_PLAYERS, SHIRTS } from '../shared/protocol.ts';
+import { MAX_PLAYERS, SHIRTS, type PlayerInfo } from '../shared/protocol.ts';
 
 export interface Figure {
   id: number;
@@ -15,6 +15,12 @@ export interface Figure {
   airborne: boolean;
   /** Step cycle in radians, advanced by distance walked. */
   stride: number;
+}
+
+export const figureOf = ({ id, shirt, pose: [x, y, z, yaw] }: PlayerInfo): Figure => ({ id, shirt, x, y, z, yaw, speed: 0, airborne: false, stride: 0 });
+/** Moves the step cycle on by some metres. Running takes longer steps. */
+export function stride(f: Figure, metres: number): void {
+  f.stride += metres * (f.speed > 4 ? 2.15 : 2.7);
 }
 
 type Tint = 'shirt' | 'skin' | 'hair' | 'trousers' | 'shoe' | 'bag';
@@ -143,7 +149,7 @@ export class Crowd {
       const f = figures[i]!;
       this.pose(f, time);
       const tints: Record<Tint, string> = {
-        shirt: SHIRTS[f.shirt] ?? SHIRTS[0]!, skin: SKIN[f.id % SKIN.length]!, hair: HAIR[f.id % HAIR.length]!,
+        shirt: (SHIRTS[f.shirt] ?? SHIRTS[0]!).colour, skin: SKIN[f.id % SKIN.length]!, hair: HAIR[f.id % HAIR.length]!,
         trousers: TROUSERS[(f.id >> 2) % TROUSERS.length]!, shoe: f.id % 2 ? '#e4e2dc' : '#2a2623', bag: BAGS[(f.id >> 3) % BAGS.length]!,
       };
       for (const p of this.parts) {

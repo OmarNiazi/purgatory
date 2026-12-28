@@ -1,18 +1,17 @@
 /** Where the campus steps down to Block C: the bank, the ramp, the steps, their walls and rails, and the pergola. */
 import * as THREE from 'three';
+import { BANK_HEDGES, END_WALL, PERGOLA, POTS } from '../shared/placement.ts';
+import { TREADS } from '../shared/solids.ts';
 import {
-  BANK, BANK_FOOT, BANK_HEDGES, BRIDGE, D_LAWN_END, END_WALL, GALLERY, LANE, LANE_SLOPE, LIBRARY, LOW, LOW_END, PERGOLA, PLAZA, POTS, RAMP,
-  RISE, RISERS, SEAT_WALL, STEPS_DOWN, STEPS_END, STEPS_UP, groundAt, seeded,
+  BANK, BANK_FOOT, BRIDGE, D_LAWN_END, GALLERY, LANE, LANE_SLOPE, LIBRARY, LOW, LOW_END, PLAZA, RAMP, SEAT_WALL, STEPS_DOWN, STEPS_END, STEPS_UP,
+  groundAt, seeded,
 } from '../shared/world.ts';
-import type { Area } from '../shared/world.ts';
-import type { Builder } from './builder.ts';
-import type { Mat } from './campus.ts';
+import type { B } from './materials.ts';
 
-type B = Builder<Mat>;
 type Point = readonly [number, number, number];
 
 /** Steel rail between two points on the floor: posts, a handrail and two thinner bars. */
-export function steelRail(b: B, from: Point, to: Point): void {
+function steelRail(b: B, from: Point, to: Point): void {
   const at = (t: number, h: number): Point => [from[0] + (to[0] - from[0]) * t, from[1] + (to[1] - from[1]) * t + h, from[2] + (to[2] - from[2]) * t];
   const n = Math.max(1, Math.round(Math.hypot(to[0] - from[0], to[2] - from[2]) / 1.5));
   for (let i = 0; i <= n; i++) b.bar('steel', at(i / n, 0), at(i / n, 0.95), 0.025);
@@ -21,17 +20,10 @@ export function steelRail(b: B, from: Point, to: Point): void {
 }
 
 function steps(b: B): void {
-  const run = (STEPS_DOWN.x1 - STEPS_DOWN.x0) / RISERS, deep = (STEPS_END.z1 - STEPS_END.z0) / RISERS;
   // A pale stone tread with a thin nose on every step.
-  const step = (a: Area, y: number, nose: Mat) => {
+  for (const { area: a, y, brick } of TREADS) {
     b.box('marble', a.x0, a.x1, LOW - 0.05, y - 0.03, a.z0, a.z1);
-    b.box(nose, a.x0 - 0.02, a.x1 + 0.02, y - 0.03, y + 0.005, a.z0 - 0.01, a.z1 + 0.01);
-  };
-  for (let i = 0; i < RISERS; i++) {
-    const across = { x0: STEPS_DOWN.x0 + i * run, x1: STEPS_DOWN.x0 + (i + 1) * run };
-    step({ ...STEPS_DOWN, ...across }, -i * RISE, 'marble');
-    step({ ...STEPS_UP, ...across }, (i + 1) * RISE, 'marble');
-    if (i > 0) step({ ...STEPS_END, z0: STEPS_END.z0 + (i - 1) * deep, z1: STEPS_END.z0 + i * deep }, -i * RISE, 'brick');
+    b.box(brick ? 'brick' : 'marble', a.x0 - 0.02, a.x1 + 0.02, y - 0.03, y + 0.005, a.z0 - 0.01, a.z1 + 0.01);
   }
   const { x0, x1 } = STEPS_DOWN;
   b.box('tan', x0, x1, LOW, 0, STEPS_DOWN.z1, STEPS_UP.z0);

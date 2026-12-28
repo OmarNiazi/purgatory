@@ -1,8 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Room } from '../server/room.ts';
-import { MAX_CHAT, MAX_NAME, MAX_PLAYERS } from '../shared/protocol.ts';
-import type { ServerMessage } from '../shared/protocol.ts';
+import { MAX_CHAT, MAX_NAME, MAX_PLAYERS, type ServerMessage } from '../shared/protocol.ts';
 import { BOUNDS } from '../shared/world.ts';
 
 function setup() {

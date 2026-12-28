@@ -1,16 +1,32 @@
 /** Blocks A and B: cream walls, teal tile bands, bay windows along the top floor, brick entrances and tiled domes. */
 import * as THREE from 'three';
-import { BLOCK_A, BLOCK_B, PORTAL_A, PORTAL_B, SPIRALS } from '../shared/world.ts';
-import { sign } from './blocks.ts';
-import { Facade } from './builder.ts';
-import type { Builder } from './builder.ts';
-import type { Mat } from './campus.ts';
+import { SPIRALS } from '../shared/placement.ts';
+import { BLOCK_A, BLOCK_B, PORTAL_A, PORTAL_B } from '../shared/world.ts';
+import type { B, Mat } from './materials.ts';
+import { sign } from './signs.ts';
 
-type B = Builder<Mat>;
+/** Builds against a wall that can face any way: u runs along it, v stands out from it. Turn is measured from +z towards +x. */
+function facade(b: B, x: number, z: number, turn: number) {
+  const add = (mat: Mat, g: THREE.BufferGeometry, u = 0, y = 0, v = 0) => b.add(mat, g.translate(u, y, v).rotateY(turn), x, 0, z);
+  const box = (mat: Mat, u0: number, u1: number, y0: number, y1: number, v0: number, v1: number) => {
+    const g = new THREE.BoxGeometry(Math.abs(u1 - u0), y1 - y0, v1 - v0).translate((u0 + u1) / 2, (y0 + y1) / 2, (v0 + v1) / 2);
+    const p = g.getAttribute('position'), n = g.getAttribute('normal'), uv = g.getAttribute('uv');
+    // Texture coordinates in metres, like the Builder's own boxes.
+    for (let i = 0; i < p.count; i++) {
+      if (Math.abs(n.getX(i)) > 0.5) uv.setXY(i, p.getZ(i), p.getY(i));
+      else if (Math.abs(n.getY(i)) > 0.5) uv.setXY(i, p.getX(i), p.getZ(i));
+      else uv.setXY(i, p.getX(i), p.getY(i));
+    }
+    add(mat, g);
+  };
+  return { add, box };
+}
+type Facade = ReturnType<typeof facade>;
+
 const HEIGHT = 13.2, TOP_FLOOR = 8.6, FLOOR = 4.2, DEEP = 2.3;
 
 /** The top floor: it stands out a little, on brackets, with dark framed bay windows. */
-function topFloor(f: Facade<Mat>, w: number, y: number, top: number, bay: number, skip: number): void {
+function topFloor(f: Facade, w: number, y: number, top: number, bay: number, skip: number): void {
   f.box('tan', -w / 2, w / 2, y - 0.35, top, 0, 0.35);
   f.box('tan', -w / 2 - 0.3, w / 2 + 0.3, top - 0.35, top + 0.1, 0, 0.95);
   const n = Math.round(w / bay);
@@ -27,7 +43,7 @@ function topFloor(f: Facade<Mat>, w: number, y: number, top: number, bay: number
 }
 
 /** Tall round columns with teal rings. */
-function columns(f: Facade<Mat>, at: number[], height: number, v: number): void {
+function columns(f: Facade, at: number[], height: number, v: number): void {
   for (const u of at) {
     f.add('tan', new THREE.CylinderGeometry(0.4, 0.46, height, 14), u, height / 2, v);
     f.box('tan', u - 0.6, u + 0.6, 0, 0.9, v - 0.6, v + 0.6);
@@ -36,7 +52,7 @@ function columns(f: Facade<Mat>, at: number[], height: number, v: number): void 
 }
 
 /** Two floors of open corridor behind shallow arches, with a lattice along the upper one. */
-function arcade(f: Facade<Mat>, w: number, skip: (u: number) => boolean): void {
+function arcade(f: Facade, w: number, skip: (u: number) => boolean): void {
   const n = Math.round(w / 4.2), bay = w / n, half = bay / 2 - 0.5;
   const arch = new THREE.Shape([[-bay / 2, 0], [bay / 2, 0], [bay / 2, FLOOR], [-bay / 2, FLOOR]].map(([x, y]) => new THREE.Vector2(x, y)));
   const hole = new THREE.Path();
@@ -61,7 +77,7 @@ function arcade(f: Facade<Mat>, w: number, skip: (u: number) => boolean): void {
 }
 
 /** Rows of plain windows between teal lines, over a row of shallow arched ones. */
-function plainFloors(f: Facade<Mat>, w: number, floors: number[], bay: number, skip: number): void {
+function plainFloors(f: Facade, w: number, floors: number[], bay: number, skip: number): void {
   const n = Math.round(w / bay);
   for (const [k, y] of floors.entries()) {
     f.box('teal', -w / 2, w / 2, y + 1.9, y + 2.02, 0, 0.03);
@@ -78,9 +94,9 @@ function plainFloors(f: Facade<Mat>, w: number, floors: number[], bay: number, s
 
 /** The way in: a tall brick frame with a blue-tiled doorway, a small turret on each side and the big dome behind. */
 function portal(b: B, at: { x: number; z: number; turn: number }, letter: string, roof: number): THREE.Mesh {
-  const f = new Facade(b, at.x, at.z, at.turn);
+  const f = facade(b, at.x, at.z, at.turn);
   for (const s of [-1, 1]) {
-    const side = (mat: Mat, a: number, c: number, y0: number, y1: number, v0: number, v1: number) => f.box(mat, Math.min(s * a, s * c), Math.max(s * a, s * c), y0, y1, v0, v1);
+    const side = (mat: Mat, a: number, c: number, y0: number, y1: number, v0: number, v1: number) => f.box(mat, s * a, s * c, y0, y1, v0, v1);
     side('peach', 3.4, 5.6, 0, 9.4, 0, 2.6);
     side('peach', 2.75, 3.4, 0, 8.3, 0, 2);
     for (const y of [0.4, 4.6]) side('teal', 3.38, 5.63, y, y + 0.16, 0, 2.64);
@@ -146,17 +162,17 @@ function panels(b: B, x0: number, x1: number, z0: number, z1: number, y: number)
 
 /** Builds both blocks and returns their letter signs. */
 export function olderBlocks(b: B): THREE.Mesh[] {
-  const A = BLOCK_A, [west, front] = BLOCK_B as [typeof BLOCK_A, typeof BLOCK_A];
+  const A = BLOCK_A, [west, front] = BLOCK_B;
 
   // Block A: four storeys towards the garden.
   const roofA = 15.2, floors = [0, 3.6, 7.2];
   b.box('tan', A.x0, A.x1, 0, roofA, A.z0, A.z1);
-  const garden = new Facade(b, A.x1, (A.z0 + A.z1) / 2, Math.PI / 2), long = A.z1 - A.z0;
+  const garden = facade(b, A.x1, (A.z0 + A.z1) / 2, Math.PI / 2), long = A.z1 - A.z0;
   plainFloors(garden, long, floors, 4, 8);
   topFloor(garden, long, 11.2, roofA, 4, 5.9);
   columns(garden, [-29.5, -18, -9.2, 9.2, 18, 29.5], 10.9, 0.9);
   for (const [z, turn] of [[A.z0, Math.PI], [A.z1, 0]] as const) {
-    const end = new Facade(b, (A.x0 + A.x1) / 2, z, turn), w = A.x1 - A.x0;
+    const end = facade(b, (A.x0 + A.x1) / 2, z, turn), w = A.x1 - A.x0;
     plainFloors(end, w, floors, 4, 0);
     topFloor(end, w, 11.2, roofA, 4, 0);
   }
@@ -167,8 +183,8 @@ export function olderBlocks(b: B): THREE.Mesh[] {
   b.box('tan', west.x1 - DEEP, west.x1, TOP_FLOOR - 0.4, HEIGHT, west.z0, west.z1);
   b.box('tan', front.x0, front.x1, 0, HEIGHT, front.z0 + DEEP, front.z1);
   b.box('tan', front.x0, front.x1, TOP_FLOOR - 0.4, HEIGHT, front.z0, front.z0 + DEEP);
-  const lawn = new Facade(b, west.x1, (west.z0 + front.z0) / 2, Math.PI / 2), wl = front.z0 - west.z0;
-  const gates = new Facade(b, (front.x0 + front.x1) / 2, front.z0, Math.PI), wf = front.x1 - front.x0;
+  const lawn = facade(b, west.x1, (west.z0 + front.z0) / 2, Math.PI / 2), wl = front.z0 - west.z0;
+  const gates = facade(b, (front.x0 + front.x1) / 2, front.z0, Math.PI), wf = front.x1 - front.x0;
   // The corner entrance covers the bays nearest the inside corner.
   arcade(lawn, wl, (u) => u < -wl / 2 + 8.4);
   arcade(gates, wf, (u) => u > wf / 2 - 8.4);
@@ -176,14 +192,14 @@ export function olderBlocks(b: B): THREE.Mesh[] {
   topFloor(gates, wf, TOP_FLOOR, HEIGHT, 4.1, 0);
   columns(lawn, [-10.5, 4.2, 12.6], TOP_FLOOR - 0.4, 0.9);
   columns(gates, [-18, -8.2, 0, 8.2], TOP_FLOOR - 0.4, 0.9);
-  const west2 = new Facade(b, (west.x0 + west.x1) / 2, west.z0, Math.PI);
+  const west2 = facade(b, (west.x0 + west.x1) / 2, west.z0, Math.PI);
   plainFloors(west2, west.x1 - west.x0, [0, FLOOR], 4, 0);
   topFloor(west2, west.x1 - west.x0, TOP_FLOOR, HEIGHT, 4, 0);
-  const east = new Facade(b, front.x1, (front.z0 + front.z1) / 2, Math.PI / 2);
+  const east = facade(b, front.x1, (front.z0 + front.z1) / 2, Math.PI / 2);
   plainFloors(east, front.z1 - front.z0, [0, FLOOR], 4.4, 0);
   topFloor(east, front.z1 - front.z0, TOP_FLOOR, HEIGHT, 4.4, 0);
   // The wall that turns the inside corner, behind the entrance.
-  new Facade(b, PORTAL_B.x, PORTAL_B.z, PORTAL_B.turn).box('tan', -7.7, 7.7, 0, HEIGHT, -7.7, 0);
+  facade(b, PORTAL_B.x, PORTAL_B.z, PORTAL_B.turn).box('tan', -7.7, 7.7, 0, HEIGHT, -7.7, 0);
   panels(b, west.x0 + 3, west.x1 - 6, west.z0 + 3, front.z0 - 6, HEIGHT);
   panels(b, front.x0 + 14, front.x1 - 2, front.z0 + 3, front.z1 - 3, HEIGHT);
 

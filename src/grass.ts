@@ -1,6 +1,8 @@
 /** Blades of grass around the player. One patch follows the camera, so the cost stays the same everywhere. */
 import * as THREE from 'three';
-import { BANK, BANK_FOOT, B_LAWN, GARDEN, GAZEBOS, LAWN, POOL, RINGS, ROUND_GARDEN, WISDOM_BED, WISDOM_TREE, seeded } from '../shared/world.ts';
+import { GAZEBOS, POOL } from '../shared/placement.ts';
+import { BANK, BANK_FOOT, B_LAWN, GARDEN, LAWN, RINGS, ROUND_GARDEN, WISDOM_BED, WISDOM_TREE, seeded } from '../shared/world.ts';
+import { ONE_NORMAL } from './glsl.ts';
 
 const PATCH = 34;
 
@@ -58,7 +60,7 @@ vTip = tip; vTone = fract(seat.z * 7.3);`);
         .replace('#include <common>', '#include <common>\nvarying float vTip; varying float vTone;')
         .replace('#include <color_fragment>', `vec3 blade = mix(vec3(0.075, 0.125, 0.026), vec3(0.24, 0.32, 0.085), vTip);
 diffuseColor.rgb = mix(blade, blade * vec3(1.35, 1.1, 0.7), vTone * 0.7);`)
-        .replace('#include <normal_fragment_begin>', 'vec3 normal = normalize(vNormal);\nvec3 nonPerturbedNormal = normal;');
+        .replace('#include <normal_fragment_begin>', ONE_NORMAL);
     };
     this.mesh = new THREE.Mesh(g, m);
     this.mesh.frustumCulled = false;

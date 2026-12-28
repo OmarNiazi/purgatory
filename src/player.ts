@@ -1,14 +1,18 @@
 /** Your own player: keyboard and mouse input, movement and the camera behind them. */
 import * as THREE from 'three';
 import { moveBody, rayDistance } from '../shared/collide.ts';
-import type { Pose } from '../shared/protocol.ts';
-import { BOUNDS, SOLIDS, groundAt } from '../shared/world.ts';
-import type { Figure } from './crowd.ts';
+import type { PlayerInfo, Pose } from '../shared/protocol.ts';
+import { SOLIDS } from '../shared/solids.ts';
+import { BOUNDS, groundAt } from '../shared/world.ts';
+import { figureOf, stride, type Figure } from './crowd.ts';
 
 const WALK = 3.1, RUN = 6.4, JUMP = 5.6, STEP = 1 / 60;
 const KEYS: Record<string, [number, number]> = {
   KeyW: [0, 1], ArrowUp: [0, 1], KeyS: [0, -1], ArrowDown: [0, -1], KeyA: [-1, 0], ArrowLeft: [-1, 0], KeyD: [1, 0], ArrowRight: [1, 0],
 };
+
+/** Whether the keyboard belongs to the chat box or the join form right now. */
+const typing = () => document.activeElement instanceof HTMLInputElement;
 
 export class LocalPlayer {
   readonly figure: Figure;
@@ -26,11 +30,10 @@ export class LocalPlayer {
   private jump = false;
   private dragging = false;
   private readonly canvas: HTMLCanvasElement;
-  private readonly off = new AbortController();
 
-  constructor(id: number, shirt: number, pose: Pose, canvas: HTMLCanvasElement) {
-    const [x, y, z, yaw] = pose;
-    this.figure = { id, shirt, x, y, z, yaw, speed: 0, airborne: false, stride: 0 };
+  constructor(you: PlayerInfo, canvas: HTMLCanvasElement) {
+    const [x, y, z, yaw] = you.pose;
+    this.figure = figureOf(you);
     this.pos = new THREE.Vector3(x, y, z);
     this.look = yaw;
     this.eyeY = y;
@@ -39,8 +42,6 @@ export class LocalPlayer {
   }
 
   private listen(): void {
-    const o = { signal: this.off.signal };
-    const typing = () => document.activeElement instanceof HTMLInputElement;
     addEventListener('keydown', (e) => {
       if (typing() || e.ctrlKey || e.metaKey || e.altKey) return;
       if (e.code === 'Space') {
@@ -50,35 +51,31 @@ export class LocalPlayer {
         this.held.add(e.code);
         e.preventDefault();
       }
-    }, o);
-    addEventListener('keyup', (e) => void this.held.delete(e.code), o);
-    addEventListener('blur', () => this.release(), o);
+    });
+    addEventListener('keyup', (e) => void this.held.delete(e.code));
+    addEventListener('blur', () => this.release());
     this.canvas.addEventListener('pointerdown', () => {
       (document.activeElement as HTMLElement | null)?.blur();
       this.dragging = true;
       // Some browsers refuse to lock the mouse; dragging still turns the camera then.
       Promise.resolve(this.canvas.requestPointerLock?.()).catch(() => {});
-    }, o);
-    addEventListener('pointerup', () => (this.dragging = false), o);
+    });
+    addEventListener('pointerup', () => (this.dragging = false));
     addEventListener('mousemove', (e) => {
       if (document.pointerLockElement !== this.canvas && !this.dragging) return;
       this.look -= e.movementX * 0.0024;
       this.pitch = Math.max(-1.25, Math.min(0.75, this.pitch - e.movementY * 0.0021));
-    }, o);
+    });
     this.canvas.addEventListener('wheel', (e) => {
       this.zoom = Math.max(1.8, Math.min(11, this.zoom * Math.exp(e.deltaY * 0.001)));
       e.preventDefault();
-    }, { ...o, passive: false });
+    }, { passive: false });
   }
 
-  /** Lets go of every key, for example when the chat box opens. */
-  release(): void {
+  /** Lets go of every key. */
+  private release(): void {
     this.held.clear();
     this.dragging = false;
-  }
-
-  dispose(): void {
-    this.off.abort();
   }
 
   get pose(): Pose {
@@ -87,6 +84,7 @@ export class LocalPlayer {
   }
 
   update(dt: number): void {
+    if (typing()) this.release();
     let side = 0, ahead = 0;
     for (const code of this.held) {
       const k = KEYS[code];
@@ -115,7 +113,7 @@ export class LocalPlayer {
       this.grounded = moveBody(this.pos, this.vel, STEP, this.grounded, SOLIDS, BOUNDS);
       const moved = Math.hypot(this.pos.x - px, this.pos.z - pz);
       f.speed += (moved / STEP - f.speed) * 0.25;
-      f.stride += moved * (f.speed > 4 ? 2.15 : 2.7);
+      stride(f, moved);
     }
     if (len) {
       const want = Math.atan2(-wx, -wz);

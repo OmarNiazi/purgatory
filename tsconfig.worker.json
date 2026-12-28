@@ -2,7 +2,7 @@
   "extends": "./tsconfig.json",
   "compilerOptions": {
     "lib": ["ES2023"],
-    "types": ["@cloudflare/workers-types"]
+    "types": []
   },
-  "include": ["server", "shared"]
+  "include": ["server", "shared", ".cloudflare/types"]
 }

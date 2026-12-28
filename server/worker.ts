@@ -1,6 +1,5 @@
 import { DurableObject } from 'cloudflare:workers';
-import { MAX_PLAYERS } from '../shared/protocol.ts';
-import type { PlayerInfo } from '../shared/protocol.ts';
+import { MAX_PLAYERS, type PlayerInfo } from '../shared/protocol.ts';
 import { Room } from './room.ts';
 
 /**
@@ -21,8 +20,8 @@ export class LawnRoom extends DurableObject {
     later: (ms, run) => void setTimeout(run, ms),
   });
 
-  constructor(ctx: DurableObjectState, env: unknown) {
-    super(ctx, env as never);
+  constructor(ctx: DurableObjectState, env: Env) {
+    super(ctx, env);
     ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair('ping', 'pong'));
     for (const ws of ctx.getWebSockets()) {
       const player = ws.deserializeAttachment() as PlayerInfo | null;
@@ -55,7 +54,6 @@ export default {
   async fetch(request, _env, ctx): Promise<Response> {
     if (new URL(request.url).pathname !== '/ws') return new Response('Not found', { status: 404 });
     if (request.headers.get('Upgrade') !== 'websocket') return new Response('Expected a WebSocket', { status: 426 });
-    const rooms = (ctx.exports as unknown as { LawnRoom: DurableObjectNamespace<LawnRoom> }).LawnRoom;
-    return rooms.get(rooms.idFromName('cs-lawn')).fetch(request);
+    return ctx.exports.LawnRoom.getByName('cs-lawn').fetch(request);
   },
 } satisfies ExportedHandler;

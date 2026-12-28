@@ -12,6 +12,13 @@ const FACES: [n: [number, number, number], corners: [number, number, number][]][
   [[0, 0, -1], [[1, 0, 0], [0, 0, 0], [0, 1, 0], [1, 1, 0]]],
 ];
 
+/** A geometry from plain lists of numbers. How many belong to each corner follows from the length of `position`. */
+export function geometry(lists: { position: number[]; [name: string]: number[] }, index: number[] | null = null): THREE.BufferGeometry {
+  const g = new THREE.BufferGeometry().setIndex(index), corners = lists.position.length / 3;
+  for (const [name, list] of Object.entries(lists)) g.setAttribute(name, new THREE.Float32BufferAttribute(list, list.length / corners));
+  return g;
+}
+
 export class Builder<M extends string> {
   /** Added to the height of everything placed, for things that stand on lower or higher ground. */
   base = 0;
@@ -23,9 +30,9 @@ export class Builder<M extends string> {
     return b;
   }
 
-  /** An upright box. Texture coordinates are in metres, so patterns keep their real size. */
+  /** An upright box. The ends can come in either order. Texture coordinates are in metres, so patterns keep their real size. */
   box(mat: M, x0: number, x1: number, y0: number, y1: number, z0: number, z1: number): void {
-    this.slope(mat, x0, x1, z0, z1, [y1, y1], [y0, y0]);
+    this.slope(mat, Math.min(x0, x1), Math.max(x0, x1), Math.min(z0, z1), Math.max(z0, z1), [y1, y1], [y0, y0]);
   }
 
   /** A box whose top and bottom can tilt along z: each has a height at z0 and a height at z1. */
@@ -55,21 +62,22 @@ export class Builder<M extends string> {
     }
   }
 
-  /** A round bar between two points. */
-  bar(mat: M, from: readonly [number, number, number], to: readonly [number, number, number], r: number, sides = 5): void {
+  /** A round bar between two points, which can get thinner towards the second. */
+  bar(mat: M, from: readonly [number, number, number], to: readonly [number, number, number], r: number, sides = 5, r1 = r): void {
     const a = new THREE.Vector3(...from), d = new THREE.Vector3(...to).sub(a), len = d.length();
-    const g = new THREE.CylinderGeometry(r, r, len, sides, 1, true).translate(0, len / 2, 0);
+    const g = new THREE.CylinderGeometry(r1, r, len, sides, 1, true).translate(0, len / 2, 0);
     g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize()));
     this.add(mat, g, ...from);
   }
 
+  /** The merged shapes, one geometry per material. */
+  geometries(): [M, THREE.BufferGeometry][] {
+    return [...this.buckets].map(([mat, b]) => [mat, geometry({ position: b.pos, normal: b.nor, uv: b.uv })]);
+  }
+
   build(materials: Record<M, THREE.Material>, noShadow: M[] = []): THREE.Group {
     const group = new THREE.Group();
-    for (const [name, b] of this.buckets) {
-      const g = new THREE.BufferGeometry();
-      g.setAttribute('position', new THREE.Float32BufferAttribute(b.pos, 3));
-      g.setAttribute('normal', new THREE.Float32BufferAttribute(b.nor, 3));
-      g.setAttribute('uv', new THREE.Float32BufferAttribute(b.uv, 2));
+    for (const [name, g] of this.geometries()) {
       const mesh = new THREE.Mesh(g, materials[name]);
       mesh.name = name;
       mesh.castShadow = !noShadow.includes(name);
@@ -78,36 +86,5 @@ export class Builder<M extends string> {
       group.add(mesh);
     }
     return group;
-  }
-}
-
-/** Builds against a wall that can face any way: u runs along it, v stands out from it. Turn is measured from +z towards +x. */
-export class Facade<M extends string> {
-  private readonly b: Builder<M>;
-  private readonly x: number;
-  private readonly z: number;
-  private readonly turn: number;
-
-  constructor(b: Builder<M>, x: number, z: number, turn: number) {
-    this.b = b;
-    this.x = x;
-    this.z = z;
-    this.turn = turn;
-  }
-
-  add(mat: M, g: THREE.BufferGeometry, u = 0, y = 0, v = 0): void {
-    this.b.add(mat, g.translate(u, y, v).rotateY(this.turn), this.x, 0, this.z);
-  }
-
-  box(mat: M, u0: number, u1: number, y0: number, y1: number, v0: number, v1: number): void {
-    const g = new THREE.BoxGeometry(u1 - u0, y1 - y0, v1 - v0).translate((u0 + u1) / 2, (y0 + y1) / 2, (v0 + v1) / 2);
-    const p = g.getAttribute('position'), n = g.getAttribute('normal'), uv = g.getAttribute('uv');
-    // Texture coordinates in metres, like the Builder's own boxes.
-    for (let i = 0; i < p.count; i++) {
-      if (Math.abs(n.getX(i)) > 0.5) uv.setXY(i, p.getZ(i), p.getY(i));
-      else if (Math.abs(n.getY(i)) > 0.5) uv.setXY(i, p.getX(i), p.getZ(i));
-      else uv.setXY(i, p.getX(i), p.getY(i));
-    }
-    this.add(mat, g);
   }
 }

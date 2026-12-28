@@ -4,12 +4,9 @@
  * Both have eight storeys: a two-storey row of tall glass, a terrace level, two plain window floors, a
  * cornice, then three finned floors around two tall glass panels.
  */
-import * as THREE from 'three';
-import { BLOCK_C, BLOCK_D, C_PORCH, GALLERY, LOW, PORCH_BACK, PORCH_H } from '../shared/world.ts';
-import type { Builder } from './builder.ts';
-import type { Mat } from './campus.ts';
-
-type B = Builder<Mat>;
+import { BLOCK_C, BLOCK_D, C_PORCH, GALLERY, LIBRARY, LOW, PORCH_BACK, PORCH_H } from '../shared/world.ts';
+import type { B, Mat } from './materials.ts';
+import { nameSign, sign } from './signs.ts';
 
 /** A window on a wall that faces -z, with a raised frame. */
 function windowAt(b: B, wall: Mat, xc: number, y0: number, w: number, h: number, z: number, frame = 0.12): void {
@@ -26,6 +23,7 @@ function windowAt(b: B, wall: Mat, xc: number, y0: number, w: number, h: number,
 function rail(b: B, u0: number, u1: number, y: number, v: number, side = false): void {
   const put = (a0: number, a1: number, y0: number, y1: number, t: number) =>
     side ? b.box('line', v - t, v + t, y0, y1, a0, a1) : b.box('line', a0, a1, y0, y1, v - t, v + t);
+  if (u0 > u1) [u0, u1] = [u1, u0];
   for (const h of [0.3, 0.6]) put(u0, u1, y + h - 0.03, y + h + 0.03, 0.03);
   const n = Math.max(1, Math.round((u1 - u0) / 1.8));
   for (let i = 0; i <= n; i++) {
@@ -36,6 +34,7 @@ function rail(b: B, u0: number, u1: number, y: number, v: number, side = false):
 
 /** A flat slatted canopy. Slats run front to back, which gives the toothed edge seen from the lawn. */
 function slats(b: B, x0: number, x1: number, y: number, z0: number, z1: number): void {
+  if (x0 > x1) [x0, x1] = [x1, x0];
   const n = Math.round((x1 - x0) / 0.42);
   for (let i = 0; i <= n; i++) {
     const x = x0 + ((x1 - x0) * i) / n;
@@ -68,18 +67,17 @@ function finned(b: B, wall: Mat, x0: number, x1: number, floors: number[], y0: n
 /** Windows down a wall that faces along x. `out` is the way it faces. */
 function sideWindows(b: B, x: number, out: 1 | -1, z0: number, z1: number, floors: number[]): void {
   const n = Math.max(1, Math.round((z1 - z0) / 4.2));
-  const [g0, g1] = out > 0 ? [x - 0.1, x + 0.03] : [x - 0.03, x + 0.1], [s0, s1] = out > 0 ? [x, x + 0.16] : [x - 0.16, x];
   for (const y of floors) for (let i = 0; i < n; i++) {
     const z = z0 + ((z1 - z0) * (i + 0.5)) / n;
-    b.box('glass', g0, g1, y, y + 1.9, z - 0.7, z + 0.7);
-    b.box('concrete', s0, s1, y - 0.14, y, z - 0.85, z + 0.85);
+    b.box('glass', x - out * 0.1, x + out * 0.03, y, y + 1.9, z - 0.7, z + 0.7);
+    b.box('concrete', x, x + out * 0.16, y - 0.14, y, z - 0.85, z + 0.85);
   }
 }
 
 /** Open corridors with rails, one above the other, along a wall that faces along x. `x` is the outer face. */
 function openFloors(b: B, wall: Mat, x: number, out: 1 | -1, z0: number, z1: number, floors: number[], top: number, piers: number[] = []): void {
   const put = (mat: Mat, d0: number, d1: number, y0: number, y1: number, a: number, c: number) =>
-    out > 0 ? b.box(mat, x - d1, x - d0, y0, y1, a, c) : b.box(mat, x + d0, x + d1, y0, y1, a, c);
+    b.box(mat, x - out * d0, x - out * d1, y0, y1, a, c);
   floors.forEach((f, i) => {
     put(wall, 0, 0.3, f - 0.95, f + 0.55, z0, z1);
     put(wall, 0.3, OPEN, f - 0.25, f, z0, z1);
@@ -146,10 +144,11 @@ function blockC(b: B): void {
   }
 
   for (const e of [1, -1] as const) {
-    const at = (u: number) => (e > 0 ? t0 + u : t1 - u);
-    const put = (mat: Mat, u0: number, u1: number, y0: number, y1: number, v0: number, v1: number) =>
-      b.box(mat, Math.min(at(u0), at(u1)), Math.max(at(u0), at(u1)), y0, y1, v0, v1);
-    const inner = p0 - t0;
+    // Distances inwards from the end of the tall block, and from the end of the porch.
+    const t = e > 0 ? t0 : t1, p = e > 0 ? x0 : x1, at = (u: number) => t + e * u, px = (u: number) => p + e * u, inner = p0 - t0;
+    type Ends = [y0: number, y1: number, v0: number, v1: number];
+    const put = (mat: Mat, u0: number, u1: number, ...ends: Ends) => b.box(mat, at(u0), at(u1), ...ends);
+    const wing = (mat: Mat, u0: number, u1: number, ...ends: Ends) => b.box(mat, px(u0), px(u1), ...ends);
     // The end towers: a column of single windows, then open corner balconies.
     put(wall, bay, inner, COR + 0.42, TOP + 1.4, T, zb);
     put(wall, OPEN, bay, COR + 0.42, TOP - 0.6, T + 6, zb);
@@ -164,16 +163,13 @@ function blockC(b: B): void {
         put(wall, 0, 0.22, f + 2.75, f + h, T, T + 6);
         for (const [u0, u1, v0, v1] of [[0, 0.65, T, T + 0.65], [bay - 0.4, bay, T, T + 0.22], [0, 0.22, T + 4.6, T + 6]] as const) put(wall, u0, u1, f, f + h, v0, v1);
       }
-      rail(b, Math.min(at(0.3), at(bay - 0.2)), Math.max(at(0.3), at(bay - 0.2)), f + 0.5, T + 0.11);
+      rail(b, at(0.3), at(bay - 0.2), f + 0.5, T + 0.11);
       rail(b, T + 0.4, T + 5, f + 0.5, at(0.11), true);
     }
-    slats(b, Math.min(at(-0.7), at(bay)), Math.max(at(-0.7), at(bay)), TOP - 0.2, T - 0.7, T + 5.5);
+    slats(b, at(-0.7), at(bay), TOP - 0.2, T - 0.7, T + 5.5);
     put('slat', 0.2, 0.32, upper[2]!, TOP - 0.3, T + 0.2, T + 0.32);
 
     // The open porches at each end, which are the ways in.
-    const px = (u: number) => (e > 0 ? x0 + u : x1 - u);
-    const wing = (mat: Mat, u0: number, u1: number, y0: number, y1: number, v0: number, v1: number) =>
-      b.box(mat, Math.min(px(u0), px(u1)), Math.max(px(u0), px(u1)), y0, y1, v0, v1);
     const W = C_PORCH, back = PORCH_BACK;
     wing(wall, OPEN, W, 0, 12.4, back, zb);
     wing(wall, 0, W, 11.9, 12.4, back, zb);
@@ -186,11 +182,11 @@ function blockC(b: B): void {
     wing(wall, 0, 0.5, 11.15, 12.4, z, back);
     wing(wall, 0, W, 11.5, 12.1, z + 0.5, back);
     for (const [u0, u1, v0, v1] of [[0, 1.4, z, z + 1.4], [W - 1.3, W, z, z + 0.5], [0, 0.5, back - 1.4, back]] as const) wing(wall, u0, u1, 8.9, 11.15, v0, v1);
-    rail(b, Math.min(px(1.4), px(W - 1.3)), Math.max(px(1.4), px(W - 1.3)), 8.9, z + 0.25);
+    rail(b, px(1.4), px(W - 1.3), 8.9, z + 0.25);
     rail(b, z + 1.4, back - 1.4, 8.9, px(0.25), true);
-    rail(b, Math.min(px(0.2), px(W)), Math.max(px(0.2), px(W)), 12.4, z + 0.25);
+    rail(b, px(0.2), px(W), 12.4, z + 0.25);
     rail(b, z + 0.3, T, 12.4, px(0.25), true);
-    slats(b, Math.min(px(-0.4), px(W - 1.5)), Math.max(px(-0.4), px(W - 1.5)), 15, z + 0.1, T + 0.4);
+    slats(b, px(-0.4), px(W - 1.5), 15, z + 0.1, T + 0.4);
     for (const u of [0.5, 3.6, 6.6, 9]) wing('slat', u, u + 0.12, 12.4, 14.85, z + 0.6, z + 0.72);
     // The way in: a dark passage at ground level under a railed opening, in a plain wall with a stone foot.
     wing(wall, 7.3, W, 0, PORCH_H, back - 1.6, back);
@@ -200,17 +196,18 @@ function blockC(b: B): void {
     wing('glass', 4.6, 7.3, 0.03, 2.7, back - 0.1, back);
     wing('glass', 4.6, 7.3, 3.7, 6.3, back - 0.1, back);
     for (const u of [5.45, 5.92, 6.4]) wing('metal', u, u + 0.06, 0.03, 2.7, back - 0.16, back - 0.1);
-    if (e < 0) rail(b, Math.min(px(4.6), px(7.3)), Math.max(px(4.6), px(7.3)), 3.7, back - 1.5);
+    if (e < 0) rail(b, px(4.6), px(7.3), 3.7, back - 1.5);
     else for (const u of [5.05, 5.92, 6.8]) wing('metal', u, u + 0.07, 3.8, 6.3, back - 0.16, back - 0.1);
     for (const [u0, u1, v0, v1] of [[7.3, W, back - 1.68, back], [3.22, 4.68, back - 1.68, back], [-0.07, 1.47, z - 0.07, z + 1.67], [-0.07, 1.27, back - 1.47, back]] as const) wing('stone', u0, u1, 0, 0.75, v0, v1);
     // The ends are open corridors on every level.
-    openFloors(b, wall, e > 0 ? x0 : x1, e > 0 ? -1 : 1, back, zb, [3.8, 8.3], 11.9, [back + 11]);
-    openFloors(b, wall, e > 0 ? t0 : t1, e > 0 ? -1 : 1, T + 6, zb, [ROW1, ROW2], COR, [T + 13]);
-    openFloors(b, wall, e > 0 ? t0 : t1, e > 0 ? -1 : 1, T + 6, zb, upper, TOP - 0.6, [T + 13]);
+    const out = e > 0 ? -1 : 1;
+    openFloors(b, wall, p, out, back, zb, [3.8, 8.3], 11.9, [back + 11]);
+    openFloors(b, wall, t, out, T + 6, zb, [ROW1, ROW2], COR, [T + 13]);
+    openFloors(b, wall, t, out, T + 6, zb, upper, TOP - 0.6, [T + 13]);
   }
 
   // The library's own floor in the garden-side porch, half a storey above the lawn.
-  const g = GALLERY, lib = 3.8;
+  const g = GALLERY, lib = LIBRARY - LOW;
   b.box(wall, g.x0, g.x1, lib - 0.55, lib - 0.02, g.z0, g.z0 + 0.3);
   b.box(wall, g.x0, g.x1, lib - 0.25, lib - 0.02, g.z0 + 0.3, g.z1);
   b.box('tiles', g.x0, g.x1, lib - 0.02, lib, g.z0, g.z1 - 1.6);
@@ -282,75 +279,11 @@ function blockD(b: B): void {
   }
 }
 
-/** The university's name above the tall glass. */
-function buildSign(): THREE.Mesh {
-  const c = document.createElement('canvas');
-  c.width = 2048;
-  c.height = 256;
-  const g = c.getContext('2d')!;
-  g.fillStyle = '#15171a';
-  g.strokeStyle = '#15171a';
-  g.textBaseline = 'alphabetic';
-  g.font = 'italic 900 128px "Arial Black", Arial, sans-serif';
-  g.fillText('FAST', 20, 150, 300);
-  g.font = '700 142px Georgia, "Times New Roman", serif';
-  g.fillText('NATIONAL UNIVERSITY', 360, 124, 1400);
-  g.font = '700 92px Georgia, "Times New Roman", serif';
-  g.fillText('of Computer & Emerging Sciences', 360, 226, 1400);
-  g.lineWidth = 9;
-  for (const r of [102, 74]) {
-    g.beginPath();
-    g.arc(1915, 128, r, 0, Math.PI * 2);
-    g.stroke();
-  }
-  g.font = '700 64px Georgia, serif';
-  g.textAlign = 'center';
-  g.fillText('NU', 1915, 150);
-  const map = new THREE.CanvasTexture(c);
-  map.colorSpace = THREE.SRGBColorSpace;
-  map.anisotropy = 8;
-  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(12.6, 1.575), new THREE.MeshStandardMaterial({ map, transparent: true, roughness: 0.7, polygonOffset: true, polygonOffsetFactor: -2 }));
-  mesh.position.set((BLOCK_C.x0 + BLOCK_C.x1) / 2, LOW + 7.78, BLOCK_C.z0 - 0.06);
-  mesh.rotation.y = Math.PI;
-  return mesh;
-}
-
-/** A flat sign w by h metres at a point, facing `turn` (measured from +z towards +x). Leave `back` out for bare letters. */
-export function sign(text: string, w: number, h: number, at: readonly [number, number, number], turn: number, ink: string, back?: string): THREE.Mesh {
-  const c = document.createElement('canvas');
-  c.height = 128;
-  c.width = Math.round((128 * w) / h);
-  const g = c.getContext('2d')!;
-  if (back) {
-    g.fillStyle = back;
-    g.fillRect(0, 0, c.width, c.height);
-  }
-  g.font = `900 ${back ? 84 : 122}px "Arial Black", Arial, sans-serif`;
-  g.textAlign = 'center';
-  g.textBaseline = 'middle';
-  if (!back) {
-    // Raised letters: a dark edge round a pale face.
-    g.lineWidth = 12;
-    g.lineJoin = 'round';
-    g.strokeStyle = '#3c4146';
-    g.strokeText(text, c.width / 2, 70, c.width - 16);
-  }
-  g.fillStyle = ink;
-  g.fillText(text, c.width / 2, 70, c.width - 16);
-  const map = new THREE.CanvasTexture(c);
-  map.colorSpace = THREE.SRGBColorSpace;
-  map.anisotropy = 8;
-  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshLambertMaterial({ map, transparent: !back, polygonOffset: true, polygonOffsetFactor: -2 }));
-  mesh.position.set(...at);
-  mesh.rotation.y = turn;
-  return mesh;
-}
-
 /** Block C's letter and library sign, and the big letters on Block D's two towers. */
-export function modernSigns(): THREE.Mesh[] {
+export function modernSigns() {
   const C = BLOCK_C, D = BLOCK_D, high = LOW + 31.7;
   return [
-    buildSign(),
+    nameSign([(C.x0 + C.x1) / 2, LOW + 7.78, C.z0 - 0.06], Math.PI),
     sign('C', 0.95, 0.95, [C.x0 + 0.7, 1.4, C.z0 - 0.04], Math.PI, '#ffffff', '#15171a'),
     sign('LIBRARY', 2.7, 0.55, [C.x0 + 5.95, 4.75, PORCH_BACK - 1.64], Math.PI, '#ffffff', '#4a3f8c'),
     sign('NUCES', 9.6, 2.1, [D.x0 + 6.5, high, D.z0 - 0.06], Math.PI, '#e9ebec'),

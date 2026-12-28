@@ -3,10 +3,12 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { BOUNDS, seeded } from '../shared/world.ts';
-import { Builder } from './builder.ts';
-import { CENTRE, CRANE, LAND, LANDMARKS, LOOK, MOSQUES, POWER_LINES, RAILWAY, ROADS, X_BEARING, atBearing, bearingOf, buildings, landUse, placeOf } from './horizon-data.ts';
-import type { Building } from './horizon-data.ts';
+import { Builder, geometry } from './builder.ts';
+import { LIGHT } from './glsl.ts';
+import { CENTRE, CRANE, LAND, LANDMARKS, LOOK, X_BEARING, atBearing, bearingOf, buildings, distanceOf, landUse, placeOf, type Building, type LandmarkKind } from './horizon-data.ts';
+import { MOSQUES, POWER_LINES, RAILWAY, ROADS } from './horizon-tables.ts';
 import { CAMPUS, farMaterial, landAt } from './land.ts';
+import { drawn } from './textures.ts';
 
 type Rgb = readonly [number, number, number];
 const rgb = (hex: string): Rgb => {
@@ -26,13 +28,15 @@ const WALLS: Record<number, Rgb[]> = {
   [LOOK.frame]: palette('#9d9a94'),
 };
 const PINDI = palette('#c9b08c', '#b98f6c', '#d6c4a3', '#a87a5c', '#cbbba2', '#b7a387', '#dccfb6', '#c09a72');
+/** Landmarks that are plain boxes, and what they look like. monuments() and lines() draw the others. */
+const BOXY: Partial<Record<LandmarkKind, number>> = { glass: LOOK.glass, flats: LOOK.flats, tower: LOOK.institute };
 const TANKS = palette('#2f5f9c', '#e9e9e6', '#2b2c2e', '#dfe4e6');
 const CARS = palette('#eceae4', '#d7d9da', '#22252a', '#8f959b', '#7d2a26', '#eceae4');
 
-interface Thing extends Building { y: number; colour: Rgb; plainHeight?: boolean }
+interface Thing extends Building { y: number; colour: Rgb }
 const isPindi = (x: number, z: number) => {
   const b = bearingOf(x, z);
-  return b > 95 && b < 215 && Math.hypot(x - CENTRE.x, z - CENTRE.z) > 2900;
+  return b > 95 && b < 215 && distanceOf(x, z) > 2900;
 };
 
 function boxes(): Thing[] {
@@ -49,7 +53,7 @@ function boxes(): Thing[] {
     known.push({ x, z, w: town ? 24 + rnd() * 16 : 12 + rnd() * 10, d: 15, h: old ? pick([7, 7.5, 10.5, 11, 14, 17]) : town ? pick([11, 14, 18, 25]) : pick([7.5, 8, 11]), turn: old ? rnd() * 3 : 0, look: town ? LOOK.institute : LOOK.house });
   }
   for (const b of known) {
-    const pindi = isPindi(b.x, b.z), wall = pick(pindi && b.look !== LOOK.shed ? PINDI : WALLS[b.look]!), body = stand(b, wall), d = Math.hypot(b.x - CENTRE.x, b.z - CENTRE.z);
+    const pindi = isPindi(b.x, b.z), wall = pick(pindi && b.look !== LOOK.shed ? PINDI : WALLS[b.look]!), body = stand(b, wall), d = distanceOf(b.x, b.z);
     out.push(body);
     // On top: the little room over the stairs, and a water tank. No roof here is without them.
     if (b.look === LOOK.shed || b.look === LOOK.hut || b.look === LOOK.frame || d > 2700 || b.w < 7) continue;
@@ -62,10 +66,11 @@ function boxes(): Thing[] {
     on(u + (rnd() < 0.5 ? 3.4 : -3.4), (rnd() - 0.5) * b.d * 0.4, 1.5, 1.5, 1.7, pick(TANKS));
   }
   for (const l of LANDMARKS) {
-    if (l.kind !== 'glass' && l.kind !== 'tower' && l.kind !== 'flats') continue;
+    const look = BOXY[l.kind];
+    if (look === undefined) continue;
     const [x, z] = placeOf(l.lat, l.lon);
     // A box turned by t has its long side at bearing X_BEARING - t.
-    out.push(stand({ x, z, w: l.w, d: l.d, h: l.h, turn: ((X_BEARING - l.along) * Math.PI) / 180, look: l.kind === 'glass' ? LOOK.glass : l.kind === 'flats' ? LOOK.flats : LOOK.institute }, pick(WALLS[l.kind === 'glass' ? LOOK.glass : l.kind === 'flats' ? LOOK.flats : LOOK.institute]!)));
+    out.push(stand({ x, z, w: l.w, d: l.d, h: l.h, turn: ((X_BEARING - l.along) * Math.PI) / 180, look }, pick(WALLS[look]!)));
   }
   // Cars waiting outside the gates and along the road, as in the photos.
   for (let i = 0; i < 46; i++) {
@@ -117,7 +122,7 @@ varying vec4 vLook; varying vec3 vWall; varying vec2 vSeed;`,
   vec3 n = vec3(normal.x * c + normal.z * s, normal.y, normal.z * c - normal.x * s);
   vWall = vec3(abs(normal.x) > 0.5 ? p.z + size.z * 0.5 : p.x + size.x * 0.5, p.y, normal.y);
   vLook = aLook; vSeed = vec2(fract(aAt.x * 0.137 + aAt.z * 0.071), size.y);
-  vLight = lightOn(n);
+  vLight = lightOn(n, 1.0);
   fadeInto(at);
   gl_Position = projectionMatrix * viewMatrix * vec4(at, 1.0);`,
     helpers: `varying vec4 vLook; varying vec3 vWall; varying vec2 vSeed;
@@ -149,11 +154,7 @@ float span(float x, float a, float b, float w) { return clamp((x - a) / w + 0.5,
 
 /** Four trees side by side in one picture. Red and green hold which way the leaves face, blue how bright they are. */
 function treePicture(): THREE.CanvasTexture {
-  const n = 256, canvas = document.createElement('canvas');
-  canvas.width = n * 4;
-  canvas.height = n;
-  const g = canvas.getContext('2d')!, rnd = seeded(91);
-  g.clearRect(0, 0, n * 4, n);
+  const n = 256, rnd = seeded(91);
   /** Crowns as [across, up, radius across, radius up], all as parts of the square. */
   const kinds: { crowns: [number, number, number, number][]; trunks: number[] }[] = [
     { crowns: [[0.5, 0.6, 0.36, 0.3], [0.32, 0.5, 0.24, 0.2], [0.7, 0.5, 0.25, 0.21], [0.5, 0.78, 0.24, 0.18]], trunks: [0.5] },
@@ -161,7 +162,7 @@ function treePicture(): THREE.CanvasTexture {
     { crowns: [[0.17, 0.42, 0.17, 0.32], [0.4, 0.55, 0.2, 0.38], [0.62, 0.4, 0.19, 0.32], [0.83, 0.5, 0.16, 0.36], [0.5, 0.25, 0.42, 0.22]], trunks: [] },
     { crowns: [[0.2, 0.3, 0.19, 0.24], [0.45, 0.36, 0.2, 0.3], [0.72, 0.28, 0.24, 0.22], [0.5, 0.16, 0.45, 0.15]], trunks: [] },
   ];
-  kinds.forEach((kind, k) => {
+  const t = drawn(n * 4, n, (g) => kinds.forEach((kind, k) => {
     g.save();
     g.beginPath();
     g.rect(k * n + 2, 0, n - 4, n);
@@ -180,8 +181,8 @@ function treePicture(): THREE.CanvasTexture {
       g.fill();
     }
     g.restore();
-  });
-  const t = new THREE.CanvasTexture(canvas);
+  }));
+  t.colorSpace = THREE.NoColorSpace;
   t.anisotropy = 4;
   return t;
 }
@@ -190,7 +191,7 @@ interface Tree { x: number; z: number; y: number; w: number; h: number; kind: nu
 /** Trees per hectare close by. Fewer are needed further away, where each picture stands for a clump. */
 const DENSITY: Record<number, number> = { [LAND.scrub]: 24, [LAND.forest]: 60, [LAND.grass]: 24, [LAND.houses]: 28, [LAND.town]: 14, [LAND.farm]: 12, [LAND.graves]: 13, [LAND.water]: 6 };
 
-function plant(near: Thing[]): Tree[] {
+function plant(near: Building[]): Tree[] {
   const rnd = seeded(808), out: Tree[] = [];
   const lines: [number, number, number, number, number][] = [];
   for (const [w, ...p] of [...ROADS, ...RAILWAY.map((r) => [8, ...r])]) for (let i = 0; i < p.length - 2; i += 2) lines.push([p[i]!, p[i + 1]!, p[i + 2]!, p[i + 3]!, w! / 2 + 4]);
@@ -219,7 +220,7 @@ function plant(near: Thing[]): Tree[] {
   return out;
 }
 
-function treeMesh(near: Thing[]): THREE.Mesh<THREE.InstancedBufferGeometry> {
+function treeMesh(near: Building[]): THREE.Mesh<THREE.InstancedBufferGeometry> {
   const all = plant(near), order = all.map((_, i) => i);
   const g = instanced(new THREE.PlaneGeometry(1, 1).translate(0, 0.5, 0), order, {
     aAt: (i) => [all[i]!.x, all[i]!.y, all[i]!.z, all[i]!.w],
@@ -242,13 +243,14 @@ function treeMesh(near: Thing[]): THREE.Mesh<THREE.InstancedBufferGeometry> {
   vLight = vec3(1.0);
   fadeInto(at);
   gl_Position = projectionMatrix * viewMatrix * vec4(at, 1.0);`,
-    helpers: `${''}uniform sampler2D uTrees; uniform vec3 uSun; varying vec2 vUv; varying vec3 vTint; varying vec3 vRight; varying vec3 vBack;`,
+    helpers: `uniform sampler2D uTrees; uniform vec3 uSun; varying vec2 vUv; varying vec3 vTint; varying vec3 vRight; varying vec3 vBack;
+${LIGHT}`,
     fragment: `  vec4 t = texture2D(uTrees, vUv);
   alpha = clamp((t.a - 0.42) / max(fwidth(t.a), 0.02) + 0.5, 0.0, 1.0);
   if (alpha < 0.02) discard;
   vec2 q = (t.rg - 0.5) * 2.2;
   vec3 n = normalize(vRight * q.x + vec3(0.0, q.y + 0.3, 0.0) + vBack * sqrt(max(0.0, 1.0 - dot(q, q))));
-  c = vTint * (0.45 + 0.85 * t.b) * (vec3(1.114, 0.856, 0.534) * max(dot(n, uSun), 0.0) * 1.15 + mix(vec3(0.09, 0.09, 0.06), vec3(0.24, 0.29, 0.36), n.y * 0.5 + 0.5));`,
+  c = vTint * (0.45 + 0.85 * t.b) * lightOn(n, 1.15);`,
   }));
   mesh.material.uniforms = { ...mesh.material.uniforms, uTrees: picture };
   mesh.renderOrder = 3.1;
@@ -264,14 +266,14 @@ function monuments(): THREE.Mesh {
   const dome = (r: number) => new THREE.SphereGeometry(r, 10, 6, 0, Math.PI * 2, 0, Math.PI * 0.55);
   const tube = (r0: number, r1: number, h: number, sides = 6) => new THREE.CylinderGeometry(r1, r0, h, sides, 1, true).translate(0, h / 2, 0);
   for (const [x, z, size] of MOSQUES) {
-    const y = landAt(x!, z!), s = Math.max(14, size!), tall = 20 + rnd() * 12, top: Paint = rnd() < 0.45 ? 'green' : 'white', r = s * 0.2;
-    b.box(rnd() < 0.5 ? 'white' : 'cream', x! - s / 2, x! + s / 2, y - 3, y + 7.5, z! - s / 2, z! + s / 2);
-    b.add(top, dome(r), x!, y + 7.5, z!);
+    const y = landAt(x, z), s = Math.max(14, size), tall = 20 + rnd() * 12, top: Paint = rnd() < 0.45 ? 'green' : 'white', r = s * 0.2;
+    b.box(rnd() < 0.5 ? 'white' : 'cream', x - s / 2, x + s / 2, y - 3, y + 7.5, z - s / 2, z + s / 2);
+    b.add(top, dome(r), x, y + 7.5, z);
     for (const side of rnd() < 0.4 ? [-1, 1] : [1]) {
-      const mx = x! + (side * s) / 2;
-      b.add('white', tube(1.1, 0.9, tall), mx, y, z! - s / 2);
-      b.add('white', tube(1.7, 1.7, 0.9), mx, y + tall * 0.8, z! - s / 2);
-      b.add(top, new THREE.ConeGeometry(1.2, 4, 6), mx, y + tall + 2, z! - s / 2);
+      const mx = x + (side * s) / 2;
+      b.add('white', tube(1.1, 0.9, tall), mx, y, z - s / 2);
+      b.add('white', tube(1.7, 1.7, 0.9), mx, y + tall * 0.8, z - s / 2);
+      b.add(top, new THREE.ConeGeometry(1.2, 4, 6), mx, y + tall + 2, z - s / 2);
     }
   }
   for (const l of LANDMARKS) {
@@ -298,17 +300,15 @@ function monuments(): THREE.Mesh {
   for (const [dx, dz] of [[-4, -3], [4, -3], [-4, 3], [4, 3]] as const) b.box('rust', tx + dx - 0.7, tx + dx + 0.7, ty - 2, ty + 15, tz + dz - 0.7, tz + dz + 0.7);
   b.box('rust', tx - 6, tx + 6, ty + 14, ty + 20, tz - 5, tz + 5);
 
-  const plain = new THREE.MeshBasicMaterial();
-  const parts = b.build(Object.fromEntries(Object.keys(PAINT).map((k) => [k, plain])) as unknown as Record<Paint, THREE.Material>).children.map((m) => {
-    const g = (m as THREE.Mesh).geometry, c = new THREE.Color(PAINT[m.name as Paint]), n = g.getAttribute('position').count;
+  const parts = b.geometries().map(([paint, g]) => {
+    const colour = rgb(PAINT[paint]);
     g.deleteAttribute('uv');
-    g.setAttribute('color', new THREE.Float32BufferAttribute(Array.from({ length: n * 3 }, (_, i) => [c.r, c.g, c.b][i % 3]!), 3));
-    return g;
+    return g.setAttribute('color', new THREE.Float32BufferAttribute(Array.from({ length: g.getAttribute('position').count }, () => colour).flat(), 3));
   });
   const mesh = new THREE.Mesh(mergeGeometries(parts), farMaterial({
     side: THREE.DoubleSide,
     before: 'attribute vec3 color; varying vec3 vColour;',
-    vertex: `  vColour = color; vLight = lightOn(normal);
+    vertex: `  vColour = color; vLight = lightOn(normal, 1.0);
   fadeInto(position);
   gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0);`,
     helpers: 'varying vec3 vColour;',
@@ -390,11 +390,7 @@ function lines(): THREE.LineSegments {
     for (const o of [0, 0.08]) line([x + o, y, -165], [x + o, y + 8.5, -165], steel);
     for (const s of [-2.4, 2.4]) line([x, y + 8.5, -165], [x, y + 8.9, -165 + s], steel);
   }
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
-  g.setAttribute('strength', new THREE.Float32BufferAttribute(strength, 1));
-  const mesh = new THREE.LineSegments(g, farMaterial({
+  const mesh = new THREE.LineSegments(geometry({ position: pos, color: col, strength }), farMaterial({
     transparent: true,
     before: 'attribute vec3 color; attribute float strength; varying vec3 vColour; varying float vStrength;',
     vertex: `  vColour = color; vStrength = strength; vLight = vec3(0.75, 0.68, 0.58);
@@ -409,8 +405,7 @@ function lines(): THREE.LineSegments {
 
 export function city(): { meshes: THREE.Object3D[]; counted: { mesh: THREE.InstancedBufferGeometry; count: number }[] } {
   const houses = buildingMesh();
-  const near = buildings().filter((b) => Math.hypot(b.x - CENTRE.x, b.z - CENTRE.z) < 950) as Thing[];
-  const trees = treeMesh(near);
+  const trees = treeMesh(buildings().filter((b) => distanceOf(b.x, b.z) < 950));
   return {
     meshes: [houses, trees, monuments(), lines()],
     counted: [houses, trees].map((m) => ({ mesh: m.geometry, count: m.geometry.instanceCount })),

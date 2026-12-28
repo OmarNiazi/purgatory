@@ -1,16 +1,15 @@
 /** Player movement against the campus. No rendering code here, so it can be tested on its own. */
 
-export interface Box { x0: number; x1: number; y0: number; y1: number; z0: number; z1: number }
+export interface Area { x0: number; x1: number; z0: number; z1: number }
+export interface Box extends Area { y0: number; y1: number }
 /** An upright pole. `h` is the height of its top. */
 export interface Post { x: number; z: number; r: number; h: number }
-/** `ground` gives the height of the ground at a point. Without it the ground is flat at 0. */
-export interface Solids { boxes: Box[]; posts: Post[]; ground?: (x: number, z: number) => number }
+/** `ground` gives the height of the ground at a point. */
+export interface Solids { boxes: Box[]; posts: Post[]; ground: (x: number, z: number) => number }
 export interface Vec { x: number; y: number; z: number }
-export interface Bounds { x0: number; x1: number; z0: number; z1: number }
 
 export const BODY = { radius: 0.32, height: 1.75, step: 0.38 };
 const GRAVITY = 18;
-const level = () => 0;
 
 const above = (p: Vec, b: Box): boolean => {
   const r = BODY.radius;
@@ -38,7 +37,7 @@ function slide(p: Vec, v: Vec, axis: 'x' | 'z', dt: number, solids: Solids, canS
     v[axis] = 0;
   }
   // Ground that jumps up by more than a step is a wall.
-  const ground = solids.ground ?? level, ahead = p[axis] + Math.sign(delta) * BODY.radius;
+  const { ground } = solids, ahead = p[axis] + Math.sign(delta) * BODY.radius;
   if ((axis === 'x' ? ground(ahead, p.z) : ground(p.x, ahead)) - p.y > BODY.step) {
     p[axis] = from;
     v[axis] = 0;
@@ -46,8 +45,8 @@ function slide(p: Vec, v: Vec, axis: 'x' | 'z', dt: number, solids: Solids, canS
 }
 
 /** Advances the player by dt seconds. Changes p and v in place and returns whether they stand on something. */
-export function moveBody(p: Vec, v: Vec, dt: number, grounded: boolean, solids: Solids, bounds: Bounds): boolean {
-  const ground = solids.ground ?? level, x = p.x, z = p.z;
+export function moveBody(p: Vec, v: Vec, dt: number, grounded: boolean, solids: Solids, bounds: Area): boolean {
+  const { ground } = solids, { x, z } = p;
   slide(p, v, 'x', dt, solids, grounded);
   slide(p, v, 'z', dt, solids, grounded);
 

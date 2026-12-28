@@ -1,5 +1,5 @@
 /** Fills the lawn with walking test players: npm run bots -- 20 http://localhost:5173 */
-import type { Pose, ServerMessage } from '../shared/protocol.ts';
+import { SHIRTS, type Pose, type ServerMessage } from '../shared/protocol.ts';
 
 const count = Number(process.argv[2] ?? 8);
 const url = `${(process.argv[3] ?? 'http://localhost:5173').replace(/^http/, 'ws')}/ws`;
@@ -8,7 +8,7 @@ const LINES = ['Salam!', 'DAA ka paper kaisa tha?', 'Chai?', 'Library chalein?',
 for (let i = 0; i < count; i++) {
   const ws = new WebSocket(url);
   let pose: Pose | null = null, turn = Math.random() * 6.28, walking = true;
-  ws.onopen = () => ws.send(JSON.stringify({ t: 'join', name: `Bot ${i + 1}`, shirt: i % 8 }));
+  ws.onopen = () => ws.send(JSON.stringify({ t: 'join', name: `Bot ${i + 1}`, shirt: i % SHIRTS.length }));
   ws.onmessage = (e) => {
     if (typeof e.data !== 'string' || !e.data.startsWith('{')) return;
     const msg = JSON.parse(e.data) as ServerMessage;

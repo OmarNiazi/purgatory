@@ -1,22 +1,26 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { BODY, moveBody, rayDistance } from '../shared/collide.ts';
-import type { Solids, Vec } from '../shared/collide.ts';
+import { BODY, moveBody, rayDistance, type Solids, type Vec } from '../shared/collide.ts';
+import { BENCHES, GAZEBOS } from '../shared/placement.ts';
+import { SOLIDS } from '../shared/solids.ts';
 import {
-  BANK, BENCHES, BLOCK_C, BOUNDS, C_PATH, C_PORCH, GALLERY, GAZEBOS, HALF_FLOOR, LANE, LAWN, LIBRARY, LOW, PORCH_BACK, RAMP, SOLIDS, SPAWN,
-  STEPS_DOWN, STEPS_END, STEPS_UP, WISDOM_BED, WISDOM_TREE, groundAt,
+  BANK, BLOCK_C, BOUNDS, C_PATH, C_PORCH, GALLERY, HALF_FLOOR, LANE, LAWN, LIBRARY, LOW, PORCH_BACK, RAMP, SPAWN, STEPS_DOWN, STEPS_END,
+  STEPS_UP, WISDOM_BED, WISDOM_TREE, groundAt,
 } from '../shared/world.ts';
 
-function walk(from: Vec, vx: number, vz: number, seconds: number, solids: Solids = SOLIDS): Vec {
-  const p = { ...from }, v = { x: vx, y: 0, z: vz };
-  let grounded = true;
+/** Walks at a steady speed. `hops` counts the frames where the feet were off the ground. */
+function stroll(from: Vec, vx: number, vz: number, seconds: number, solids: Solids = SOLIDS): { p: Vec; hops: number } {
+  const p = { ...from }, v = { x: 0, y: 0, z: 0 };
+  let grounded = true, hops = 0;
   for (let t = 0; t < seconds; t += 1 / 60) {
     v.x = vx;
     v.z = vz;
     grounded = moveBody(p, v, 1 / 60, grounded, solids, BOUNDS);
+    if (!grounded) hops++;
   }
-  return p;
+  return { p, hops };
 }
+const walk = (...how: Parameters<typeof stroll>): Vec => stroll(...how).p;
 
 test('walking at the middle of Block C stops at the glass', () => {
   const p = walk({ x: 36.5, y: LOW, z: 11.8 }, 0, 6, 3);
@@ -38,19 +42,6 @@ test('the lawn is half a floor above the plaza and half a floor below the librar
   assert.equal(LIBRARY, HALF_FLOOR);
   assert.equal(groundAt(-6, 18), 0, 'the front of Block B is level with the lawn');
 });
-
-/** Walks and also reports whether the feet ever left the ground. */
-function stroll(from: Vec, vx: number, vz: number, seconds: number): { p: Vec; hops: number } {
-  const p = { ...from }, v = { x: 0, y: 0, z: 0 };
-  let grounded = true, hops = 0;
-  for (let t = 0; t < seconds; t += 1 / 60) {
-    v.x = vx;
-    v.z = vz;
-    grounded = moveBody(p, v, 1 / 60, grounded, SOLIDS, BOUNDS);
-    if (!grounded) hops++;
-  }
-  return { p, hops };
-}
 
 test('the ramp leads from the lawn path down to the plaza and back up', () => {
   const x = (RAMP.x0 + RAMP.x1) / 2;
@@ -112,7 +103,7 @@ test('the gazebos are open towards Block C and the gates, and railed elsewhere',
 });
 
 test('running at a wall never passes through it', () => {
-  const wall: Solids = { boxes: [{ x0: 5, x1: 5.2, y0: 0, y1: 3, z0: -10, z1: 10 }], posts: [] };
+  const wall: Solids = { boxes: [{ x0: 5, x1: 5.2, y0: 0, y1: 3, z0: -10, z1: 10 }], posts: [], ground: () => 0 };
   assert.ok(walk({ x: 0, y: 0, z: 0 }, 7, 0, 5, wall).x < 5);
 });
 

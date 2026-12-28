@@ -13,6 +13,7 @@
       "vite/client"
     ],
     "strict": true,
+    "noUncheckedIndexedAccess": true,
     "noUnusedLocals": true,
     "noImplicitReturns": true,
     "erasableSyntaxOnly": true,
@@ -27,7 +28,6 @@
     "server/room.ts",
     "tests",
     "scripts",
-    "vite.config.ts",
-    "cloudflare.config.ts"
+    "vite.config.ts"
   ]
 }

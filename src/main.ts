@@ -1,21 +1,19 @@
+/** Puts the game together: the scene, the players in it, and what happens every frame. */
 import * as THREE from 'three';
-import { SHIRTS } from '../shared/protocol.ts';
 import type { ServerMessage } from '../shared/protocol.ts';
 import { buildCampus } from './campus.ts';
-import { Crowd } from './crowd.ts';
-import type { Figure } from './crowd.ts';
+import { Crowd, type Figure } from './crowd.ts';
 import { Grass } from './grass.ts';
 import { Horizon } from './horizon.ts';
+import { addLine, canvas, joined, labelHost, onChat, onJoin, ready, showCount, showOffline, stats } from './hud.ts';
 import { Labels } from './labels.ts';
 import { Net } from './net.ts';
 import { LocalPlayer } from './player.ts';
+import { watchQuality } from './quality.ts';
 import { RemotePlayer } from './remote.ts';
 import { HAZE, SUN, buildSky } from './sky.ts';
 import { makeTextures } from './textures.ts';
 import { buildTrees } from './trees.ts';
-
-const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
-const canvas = $<HTMLCanvasElement>('view');
 
 // --- Scene -------------------------------------------------------------------------------------
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
@@ -64,89 +62,29 @@ function aimSun(x: number, z: number): void {
   sun.position.copy(sun.target.position).addScaledVector(SUN, 130);
 }
 
-// --- Quality: steps down by itself on slower computers --------------------------------------------
-const LEVELS = [
-  { ratio: 1.75, grass: 1, shadow: 2048, city: 1 }, { ratio: 1.25, grass: 0.7, shadow: 2048, city: 0.75 },
-  { ratio: 1, grass: 0.4, shadow: 1024, city: 0.5 }, { ratio: 0.75, grass: 0.2, shadow: 1024, city: 0.3 },
-];
-let level = 0;
-function applyLevel(): void {
-  const q = LEVELS[level]!;
+const quality = watchQuality((q) => {
   renderer.setPixelRatio(Math.min(devicePixelRatio, q.ratio));
   grass.setDensity(q.grass);
   horizon.setDetail(q.city);
-  if (sun.shadow.mapSize.x !== q.shadow) {
-    sun.shadow.mapSize.set(q.shadow, q.shadow);
-    sun.shadow.map?.dispose();
-    sun.shadow.map = null;
-  }
-}
+  if (sun.shadow.mapSize.x === q.shadow) return;
+  sun.shadow.mapSize.set(q.shadow, q.shadow);
+  sun.shadow.map?.dispose();
+  sun.shadow.map = null;
+});
 function resize(): void {
   renderer.setSize(innerWidth, innerHeight, false);
   camera.aspect = innerWidth / innerHeight;
   camera.updateProjectionMatrix();
 }
 addEventListener('resize', resize);
-applyLevel();
 resize();
 
-/** Each level gets one second chance, so a short slow spell does not cost the good look for good. */
-const retried = LEVELS.map(() => false);
-let slowFor = 0, fastFor = 0, fps = 60, settle = 4;
-function changeLevel(to: number): void {
-  level = to;
-  slowFor = fastFor = 0;
-  fps = 60;
-  settle = 1;
-  applyLevel();
-}
-function watchSpeed(dt: number): void {
-  // A long gap means the tab was in the background or still loading, which says nothing about the computer.
-  if (dt > 0.2) settle = 2;
-  if (settle > 0) {
-    settle -= dt;
-    fps = 60;
-    slowFor = fastFor = 0;
-    return;
-  }
-  fps += (1 / Math.max(dt, 0.001) - fps) * 0.04;
-  slowFor = fps < 38 ? slowFor + dt : 0;
-  fastFor = fps > 55 ? fastFor + dt : 0;
-  if (slowFor > 3 && level < LEVELS.length - 1) changeLevel(level + 1);
-  else if (fastFor > 12 && level > 0 && !retried[level - 1]) {
-    retried[level - 1] = true;
-    changeLevel(level - 1);
-  }
-}
-
 // --- People and chat ------------------------------------------------------------------------------
-const labels = new Labels($('labels'));
+const labels = new Labels(labelHost);
 const others = new Map<number, RemotePlayer>();
 let me: LocalPlayer | null = null;
 let myName = '';
 let net: Net | null = null;
-
-const joinForm = $<HTMLFormElement>('join'), nameBox = $<HTMLInputElement>('name'), note = $('note');
-const hud = $('hud'), statusLine = $('status'), log = $('log'), line = $<HTMLInputElement>('line'), stats = $('stats');
-
-function addLine(who: string | null, text: string): void {
-  const li = document.createElement('li');
-  if (who === null) li.className = 'event';
-  else {
-    const b = document.createElement('b');
-    b.textContent = `${who}: `;
-    li.append(b);
-  }
-  li.append(text);
-  log.append(li);
-  if (who === null) setTimeout(() => li.remove(), 8000);
-  while (log.childElementCount > 9) log.firstElementChild!.remove();
-}
-
-function showCount(): void {
-  statusLine.className = '';
-  statusLine.textContent = others.size ? `${others.size + 1} people on the lawn` : 'Only you on the lawn';
-}
 
 function addOther(p: RemotePlayer): void {
   others.set(p.figure.id, p);
@@ -156,32 +94,28 @@ function addOther(p: RemotePlayer): void {
 function receive(msg: ServerMessage): void {
   const now = performance.now();
   switch (msg.t) {
-    case 'welcome': {
+    case 'welcome':
       for (const id of others.keys()) labels.remove(id);
       others.clear();
-      // After a dropped connection, carry on from where you were standing.
-      const pose = me?.pose ?? msg.you.pose;
-      if (me) labels.remove(me.figure.id);
-      me?.dispose();
-      me = new LocalPlayer(msg.you.id, msg.you.shirt, pose, canvas);
+      if (me) {
+        // Back after a dropped connection, with a new id. Carry on from where you were standing.
+        labels.remove(me.figure.id);
+        Object.assign(me.figure, { id: msg.you.id, shirt: msg.you.shirt });
+      } else me = new LocalPlayer(msg.you, canvas);
       myName = msg.you.name;
       labels.add(msg.you.id, '');
       for (const p of msg.players) addOther(new RemotePlayer(p, now));
-      joinForm.hidden = true;
-      hud.hidden = false;
-      showCount();
+      joined();
+      showCount(others.size + 1);
       break;
-    }
     case 'refused':
       net = null;
-      note.className = 'bad';
-      note.textContent = msg.reason === 'full' ? 'The lawn is full right now. Try again in a minute.' : 'That name is empty. Type at least one letter.';
-      ready();
+      ready(msg.reason === 'full' ? 'The lawn is full right now. Try again in a minute.' : 'That name is empty. Type at least one letter.');
       break;
     case 'join':
       addOther(new RemotePlayer(msg.player, now));
       addLine(null, `${msg.player.name} joined`);
-      showCount();
+      showCount(others.size + 1);
       break;
     case 'leave': {
       const p = others.get(msg.id);
@@ -189,7 +123,7 @@ function receive(msg: ServerMessage): void {
       addLine(null, `${p.name} left`);
       others.delete(msg.id);
       labels.remove(msg.id);
-      showCount();
+      showCount(others.size + 1);
       break;
     }
     case 'moves':
@@ -205,66 +139,10 @@ function receive(msg: ServerMessage): void {
   }
 }
 
-const memory = { get: (k: string) => { try { return localStorage.getItem(k); } catch { return null; } }, set: (k: string, v: string) => { try { localStorage.setItem(k, v); } catch { /* private window */ } } };
-const lastShirt = Number(memory.get('shirt') ?? Math.floor(Math.random() * SHIRTS.length));
-const SHIRT_NAMES = ['Red', 'Blue', 'Yellow', 'Green', 'Purple', 'White', 'Black', 'Pink'];
-SHIRTS.forEach((c, i) => {
-  const label = document.createElement('label'), input = document.createElement('input'), dot = document.createElement('span');
-  Object.assign(input, { type: 'radio', name: 'shirt', value: String(i), checked: i === lastShirt, ariaLabel: SHIRT_NAMES[i] });
-  dot.style.background = c;
-  label.append(input, dot);
-  $('shirts').append(label);
+onJoin((name, shirt) => {
+  net = new Net({ name, shirt }, receive, showOffline);
 });
-nameBox.value = memory.get('name') ?? '';
-
-function ready(): void {
-  const b = joinForm.querySelector('button')!;
-  b.disabled = false;
-  b.textContent = 'Walk in';
-}
-joinForm.addEventListener('submit', (e) => {
-  e.preventDefault();
-  const name = nameBox.value.trim(), shirt = Number(new FormData(joinForm).get('shirt') ?? 0);
-  if (!name || net) return;
-  memory.set('name', name);
-  memory.set('shirt', String(shirt));
-  const b = joinForm.querySelector('button')!;
-  b.disabled = true;
-  b.textContent = 'Joining…';
-  net = new Net({ name, shirt }, {
-    message: receive,
-    status: (online) => {
-      if (online) return;
-      statusLine.className = 'offline';
-      statusLine.textContent = 'Connection lost. Reconnecting…';
-      if (!me) {
-        note.className = 'bad';
-        note.textContent = 'Cannot reach the game server. Still trying…';
-      }
-    },
-  });
-  nameBox.blur();
-});
-
-addEventListener('keydown', (e) => {
-  if (e.code === 'F3') {
-    e.preventDefault();
-    stats.hidden = !stats.hidden;
-  }
-  if (e.code === 'Enter' && me && document.activeElement !== line) {
-    e.preventDefault();
-    me.release();
-    line.focus();
-  }
-  if (e.code === 'Escape' && document.activeElement === line) line.blur();
-});
-$('say').addEventListener('submit', (e) => {
-  e.preventDefault();
-  const text = line.value.trim();
-  if (text) net?.send({ t: 'chat', text });
-  line.value = '';
-  line.blur();
-});
+onChat((text) => net?.send({ t: 'chat', text }));
 
 // --- Every frame ------------------------------------------------------------------------------------
 let last = performance.now(), statsAt = 0, frame = 0;
@@ -312,12 +190,12 @@ renderer.setAnimationLoop((now: number) => {
   sun.shadow.needsUpdate = frame++ % 2 === 0;
   renderer.render(scene, camera);
 
-  for (const f of figures) labels.place(f.id, f.x, f.y, f.z, camera, innerWidth, innerHeight, now);
-  watchSpeed(gap);
+  for (const f of figures) labels.place(f, camera, now);
+  quality.frame(gap);
   if (!stats.hidden && now - statsAt > 250) {
     statsAt = now;
     const r = renderer.info.render;
-    stats.textContent = `${fps.toFixed(0)} fps · quality ${LEVELS.length - level}/${LEVELS.length}\n${r.calls} draw calls\n${(r.triangles / 1000).toFixed(0)}k triangles\nx ${fx.toFixed(1)}  z ${fz.toFixed(1)}`;
+    stats.textContent = `${quality.report()}\n${r.calls} draw calls\n${(r.triangles / 1000).toFixed(0)}k triangles\nx ${fx.toFixed(1)}  z ${fz.toFixed(1)}`;
   }
 });
 ready();

@@ -1,16 +1,11 @@
-/** Sky, sun and the colour of the air. */
+/** The sky and the sun. */
 import * as THREE from 'three';
+import { AIR, noise } from './glsl.ts';
 
 /** Direction to the sun: late afternoon, from the west, which lights the front of Block C. */
 export const SUN = new THREE.Vector3(-0.72, 0.62, -0.5).normalize();
 export const HAZE = new THREE.Color('#c3d3df');
 
-/** The colour far things fade to in direction d. Rawalpindi lies towards +z, and the air there is dustier. */
-export const AIR = `uniform vec3 uSun; uniform vec3 uHaze;
-float dusty(vec3 d) { return 0.7 * smoothstep(-0.35, 0.9, d.z / max(length(d.xz), 0.001)); }
-vec3 airColour(vec3 d) {
-  return mix(uHaze, vec3(0.80, 0.64, 0.45), dusty(d)) + vec3(1.0, 0.82, 0.56) * pow(max(dot(d, uSun), 0.0), 6.0) * 0.16;
-}`;
 
 export function buildSky(): THREE.Mesh {
   const m = new THREE.ShaderMaterial({
@@ -22,9 +17,7 @@ export function buildSky(): THREE.Mesh {
 void main() { vDir = normalize(position); gl_Position = (projectionMatrix * modelViewMatrix * vec4(position, 1.0)).xyww; }`,
     fragmentShader: `varying vec3 vDir;
 ${AIR}
-float hash(vec2 p) { return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5453); }
-float noise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
-  return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y); }
+${noise(41.3, 289.1)}
 float fbm(vec2 p) { float v = 0.0, a = 0.5; for (int i = 0; i < 5; i++) { v += a * noise(p); p = p * 2.03 + 17.1; a *= 0.5; } return v; }
 void main() {
   vec3 d = normalize(vDir);

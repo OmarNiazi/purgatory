@@ -4,13 +4,20 @@ import { seeded } from '../shared/world.ts';
 
 type Paint = (g: CanvasRenderingContext2D, size: number, rnd: () => number) => void;
 
-function canvasTexture(size: number, seed: number, paint: Paint, tile = true): THREE.CanvasTexture {
+/** A picture drawn on a canvas. */
+export function drawn(width: number, height: number, paint: (g: CanvasRenderingContext2D) => void): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
-  canvas.width = canvas.height = size;
-  paint(canvas.getContext('2d')!, size, seeded(seed));
+  canvas.width = width;
+  canvas.height = height;
+  paint(canvas.getContext('2d')!);
   const t = new THREE.CanvasTexture(canvas);
   t.colorSpace = THREE.SRGBColorSpace;
   t.anisotropy = 8;
+  return t;
+}
+
+function canvasTexture(size: number, seed: number, paint: Paint, tile = true): THREE.CanvasTexture {
+  const t = drawn(size, size, (g) => paint(g, size, seeded(seed)));
   if (tile) t.wrapS = t.wrapT = THREE.RepeatWrapping;
   return t;
 }

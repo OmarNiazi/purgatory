@@ -5,5 +5,13 @@ export default defineConfig({
   plugins: [cloudflare()],
   server: { port: 5173, strictPort: true },
   preview: { port: 4173, strictPort: true },
-  build: { chunkSizeWarningLimit: 900 },
+  environments: {
+    client: {
+      build: {
+        // three.js changes far less often than the game, so returning players keep it cached.
+        rolldownOptions: { output: { codeSplitting: { groups: [{ name: 'three', test: /node_modules[\\/]three/ }] } } },
+        chunkSizeWarningLimit: 700,
+      },
+    },
+  },
 });

@@ -31,5 +31,6 @@ export const MAX_CHAT = 160;
 export const SEND_HZ = 10;
 
 export const SHIRTS = [
-  '#c8453b', '#2f6db5', '#e0a526', '#3f8a55', '#7d4e9e', '#e9e6df', '#2b2f36', '#d9779a',
+  { name: 'Red', colour: '#c8453b' }, { name: 'Blue', colour: '#2f6db5' }, { name: 'Yellow', colour: '#e0a526' }, { name: 'Green', colour: '#3f8a55' },
+  { name: 'Purple', colour: '#7d4e9e' }, { name: 'White', colour: '#e9e6df' }, { name: 'Black', colour: '#2b2f36' }, { name: 'Pink', colour: '#d9779a' },
 ];

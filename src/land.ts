@@ -2,9 +2,11 @@
  *  things fade into the air. */
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { CENTRE, LAND, MARGALLA, MURREE, PLAIN, RAILWAY, ROADS, atBearing, bearingOf, drop, landUse } from './horizon-data.ts';
-import type { Relief } from './horizon-data.ts';
-import { AIR, HAZE, SUN } from './sky.ts';
+import { geometry } from './builder.ts';
+import { AIR, LIGHT, noise } from './glsl.ts';
+import { CENTRE, LAND, MARGALLA, MURREE, PLAIN, atBearing, bearingOf, distanceOf, drop, landUse, type Relief } from './horizon-data.ts';
+import { RAILWAY, ROADS } from './horizon-tables.ts';
+import { HAZE, SUN } from './sky.ts';
 
 /** The ground drawn by campus.ts. The land outside starts at its edge. */
 export const CAMPUS = { x0: -100, x1: 252, z0: -176, z1: 66 };
@@ -22,9 +24,7 @@ export function farMaterial(o: { vertex: string; before?: string; fragment: stri
     ...rest,
     vertexShader: `${AIR}
 uniform float uDetail; varying vec4 vAir; varying vec3 vLight;
-vec3 lightOn(vec3 n) {
-  return vec3(1.114, 0.856, 0.534) * max(dot(n, uSun), 0.0) + mix(vec3(0.09, 0.09, 0.06), vec3(0.24, 0.29, 0.36), n.y * 0.5 + 0.5);
-}
+${LIGHT}
 void fadeInto(vec3 at) {
   vec3 v = at - cameraPosition;
   float d = max(length(v), 1.0), high = max(v.y, 1.0) / 300.0;
@@ -38,9 +38,7 @@ void main() {
 ${vertex}
 }`,
     fragmentShader: `varying vec4 vAir; varying vec3 vLight;
-float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
-float noise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
-  return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y); }
+${noise()}
 ${helpers}
 void main() {
   vec3 c; float alpha = 1.0;
@@ -74,7 +72,7 @@ const inHills = (bearing: number) => (bearing - MARGALLA.from + 360) % 360 < 119
 
 /** Height of the land outside the campus, where 0 is the lawn. It meets the campus ground at the same level. */
 export function landAt(x: number, z: number): number {
-  const d = Math.hypot(x - CENTRE.x, z - CENTRE.z), b = bearingOf(x, z);
+  const d = distanceOf(x, z), b = bearingOf(x, z);
   if (d > 5000 && inHills(b)) return sample(MARGALLA, b, d) - drop(d);
   const rim = z > 0 && x > -3 && x < 162 ? -2 : -0.1, t = Math.min(1, Math.max(0, (d - edgeAt(b)) / 260)), s = t * t * (3 - 2 * t);
   return rim * (1 - s) + sample(PLAIN, b, Math.max(200, d)) * s;
@@ -117,14 +115,9 @@ function sheet(bearings: number[], rings: (row: number) => number[], height: (x:
     if (Math.max(angle[a]!, angle[a + 1]!, angle[b]!, angle[b + 1]!) < -0.002) continue;
     index.push(a, b, a + 1, a + 1, b, b + 1);
   }
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(pos.map((v, i) => (i % 3 === 1 && rough ? v * 1.5 : v)), 3));
-  g.setIndex(index);
+  const g = geometry({ position: pos.map((v, i) => (i % 3 === 1 && rough ? v * 1.5 : v)), color: col, grain }, index);
   g.computeVertexNormals();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
-  g.setAttribute('grain', new THREE.Float32BufferAttribute(grain, 1));
-  return g;
+  return g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
 }
 
 /** Roads and rails laid over the land as flat ribbons. */
@@ -143,13 +136,7 @@ function ribbon(points: number[], width: number, colour: THREE.Color, lift: numb
     for (let k = 0; k < 2; k++) col.push(colour.r, colour.g, colour.b);
     if (i) index.push(i * 2 - 2, i * 2, i * 2 - 1, i * 2 - 1, i * 2, i * 2 + 1);
   });
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-  g.setAttribute('normal', new THREE.Float32BufferAttribute(pos.map((_, i) => (i % 3 === 1 ? 1 : 0)), 3));
-  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
-  g.setAttribute('grain', new THREE.Float32BufferAttribute(new Float32Array(pos.length / 3), 1));
-  g.setIndex(index);
-  return g;
+  return geometry({ position: pos, normal: pos.map((_, i) => (i % 3 === 1 ? 1 : 0)), color: col, grain: list.flatMap(() => [0, 0]) }, index);
 }
 
 export function buildLand(): THREE.Mesh {
@@ -160,8 +147,8 @@ export function buildLand(): THREE.Mesh {
     const s = 12 + Math.hypot(x, z) * 0.02;
     mix.setRGB(0, 0, 0);
     for (const [dx, dz] of [[0, 0], [s, s], [-s, s], [s, -s], [-s, -s]] as const) mix.add(GROUND[landUse(x + dx, z + dz)]!);
-    const south = Math.max(0, (z - CENTRE.z) / (Math.hypot(x - CENTRE.x, z - CENTRE.z) || 1));
-    const out = Math.hypot(x - CENTRE.x, z - CENTRE.z) - edgeAt(bearingOf(x, z));
+    const south = Math.max(0, (z - CENTRE.z) / (distanceOf(x, z) || 1));
+    const out = distanceOf(x, z) - edgeAt(bearingOf(x, z));
     return mix.multiplyScalar(0.2).lerp(DRY, 0.55 * south * Math.min(1, Math.hypot(x, z) / 700)).lerp(VERGE, Math.min(1, Math.max(0, 1 - out / 60)));
   };
   const plainRings = [-9, 0.5, 14, 36, 70, 115, 170, 240, 330, 440, 580, 760, 980, 1250, 1600, 2050, 2600, 3300, 4200, 5300, 6800, 9000, 12500, 17000, 21500];
@@ -182,7 +169,7 @@ export function buildLand(): THREE.Mesh {
     side: THREE.DoubleSide,
     before: 'attribute vec3 color; attribute float grain; varying vec3 vColour; varying vec3 vAt; varying float vGrain;',
     vertex: `  vColour = color; vAt = position; vGrain = grain;
-  vLight = lightOn(normal);
+  vLight = lightOn(normal, 1.0);
   fadeInto(position);
   gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0);`,
     helpers: 'varying vec3 vColour; varying vec3 vAt; varying float vGrain;',

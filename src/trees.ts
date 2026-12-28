@@ -1,8 +1,9 @@
 /** Trees built from a trunk and many small leaf cards, drawn as instances. */
 import * as THREE from 'three';
-import { FAR_TREES, TREES, WISDOM_TREE, groundAt, seeded } from '../shared/world.ts';
-import type { Tree, TreeKind } from '../shared/world.ts';
-import { Builder } from './builder.ts';
+import { FAR_TREES, TREES, type Tree, type TreeKind } from '../shared/placement.ts';
+import { WISDOM_TREE, groundAt, seeded } from '../shared/world.ts';
+import { Builder, geometry } from './builder.ts';
+import { ONE_NORMAL } from './glsl.ts';
 import { buildings } from './horizon-data.ts';
 import { landAt } from './land.ts';
 import type { Textures } from './textures.ts';
@@ -27,21 +28,13 @@ const WISDOM: Shape = {
   ],
 };
 
-function limb(from: THREE.Vector3, to: THREE.Vector3, r0: number, r1: number): THREE.BufferGeometry {
-  const dir = to.clone().sub(from), len = dir.length();
-  return new THREE.CylinderGeometry(r1, r0, len, 7, 1, true)
-    .translate(0, len / 2, 0)
-    .applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.normalize()))
-    .translate(from.x, from.y, from.z);
-}
-
 function wood(s: Shape): THREE.BufferGeometry {
   const b = new Builder<'bark'>();
   const low = Math.min(...s.blobs.map((c) => c.y - c.r * c.flat));
-  const fork = new THREE.Vector3(0, Math.max(0.3, low * (s.trunk > 0.5 ? 0.62 : 0.85)), 0);
-  b.add('bark', limb(new THREE.Vector3(0, -0.1, 0), fork, s.trunk * 1.3, s.trunk * 0.85));
-  if (s.limbs) for (const c of s.blobs) b.add('bark', limb(fork, new THREE.Vector3(c.x * 0.8, c.y, c.z * 0.8), s.trunk * 0.6, s.trunk * 0.16));
-  return (b.build({ bark: new THREE.MeshBasicMaterial() }).children[0] as THREE.Mesh).geometry;
+  const fork = [0, Math.max(0.3, low * (s.trunk > 0.5 ? 0.62 : 0.85)), 0] as const;
+  b.bar('bark', [0, -0.1, 0], fork, s.trunk * 1.3, 7, s.trunk * 0.85);
+  if (s.limbs) for (const c of s.blobs) b.bar('bark', fork, [c.x * 0.8, c.y, c.z * 0.8], s.trunk * 0.6, 7, s.trunk * 0.16);
+  return b.geometries()[0]![1];
 }
 
 /** Leaf cards spread over a set of balls. Normals point outwards so the crown is lit as one soft mass. */
@@ -63,13 +56,7 @@ function crown(place: (rnd: () => number) => { p: THREE.Vector3; n: THREE.Vector
     }
     index.push(i * 4, i * 4 + 1, i * 4 + 2, i * 4, i * 4 + 2, i * 4 + 3);
   }
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-  g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
-  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
-  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
-  g.setIndex(index);
-  return g;
+  return geometry({ position: pos, normal: nor, uv, color: col }, index);
 }
 
 function leafy(s: Shape, seed: number, flowers = 0): THREE.BufferGeometry {
@@ -111,8 +98,7 @@ export function buildTrees(t: Textures, time: { value: number }): THREE.Group {
   transformed.x += (sin(gust + position.y * 0.8) + 0.5 * sin(gust * 2.7 + position.z * 2.0)) * 0.012 * position.y;
   transformed.z += cos(gust * 0.8 + position.x * 1.5) * 0.008 * position.y;
 #endif`);
-      // Both sides of a card share its outward normal, otherwise the backs would go black.
-      s.fragmentShader = s.fragmentShader.replace('#include <normal_fragment_begin>', 'vec3 normal = normalize(vNormal);\nvec3 nonPerturbedNormal = normal;');
+      s.fragmentShader = s.fragmentShader.replace('#include <normal_fragment_begin>', ONE_NORMAL);
     };
     return m;
   };
@@ -149,7 +135,7 @@ export function buildTrees(t: Textures, time: { value: number }): THREE.Group {
     place(TREES, kind, trunk, top, true);
     place(outside, kind, trunk, leafy({ ...SHAPES[kind], cards: 55, card: SHAPES[kind].card * 1.7 }, seeds[kind]), false);
   }
-  const coniferTrunk = limb(new THREE.Vector3(0, 0, 0), new THREE.Vector3(0, 9.6, 0), 0.2, 0.04);
+  const coniferTrunk = new THREE.CylinderGeometry(0.04, 0.2, 9.6, 7, 1, true).translate(0, 4.8, 0);
   place(TREES, 'conifer', coniferTrunk, coniferCrown(), true);
   place([{ kind: 'broad', x: WISDOM_TREE.x, z: WISDOM_TREE.z, scale: 1.12, turn: 0.4, tint: 0.1 }], 'broad', wood(WISDOM), leafy(WISDOM, 99), true);
   return group;

@@ -1,20 +1,16 @@
 /** Things that stand on the ground around the lawn: benches, lamps, gazebos, palms, low walls and tables. */
 import * as THREE from 'three';
-import {
-  BENCHES, BINS, FLOODLIGHTS, FOUNTAIN, GAZEBOS, HEDGES, LAMPS, LANE_WALL, PALMS, POOL, RINGS, TABLES, TREES, WISDOM_BED, WISDOM_TREE,
-  groundAt, seeded,
-} from '../shared/world.ts';
-import type { Builder } from './builder.ts';
-import type { Mat } from './campus.ts';
-
-type B = Builder<Mat>;
+import { BENCHES, BINS, FLOODLIGHTS, GAZEBOS, HEDGES, LAMPS, LANE_WALL, PALMS, POOL, POOL_RIM, TABLES, TREES } from '../shared/placement.ts';
+import { FOUNTAIN, RINGS, TIER, WISDOM_BED, WISDOM_TREE, groundAt, seeded } from '../shared/world.ts';
+import { geometry } from './builder.ts';
+import type { B, Mat } from './materials.ts';
 
 /** Black iron bench with a slatted seat. */
 function bench(b: B, x: number, z: number, look: number): void {
+  const way = look === 0 || look === 3 ? 1 : -1;
   const put = (mat: Mat, u0: number, u1: number, y0: number, y1: number, d0: number, d1: number) => {
-    const [e0, e1] = look === 0 || look === 3 ? [d0, d1] : [-d1, -d0];
-    if (look < 2) b.box(mat, x + u0, x + u1, y0, y1, z + e0, z + e1);
-    else b.box(mat, x + e0, x + e1, y0, y1, z + u0, z + u1);
+    if (look < 2) b.box(mat, x + u0, x + u1, y0, y1, z + way * d0, z + way * d1);
+    else b.box(mat, x + way * d0, x + way * d1, y0, y1, z + u0, z + u1);
   };
   for (const u of [-0.86, 0.8]) {
     put('iron', u, u + 0.06, 0, 0.42, -0.26, -0.2);
@@ -38,8 +34,7 @@ function lamp(b: B, x: number, z: number): void {
     const [A, B, C, D] = [pt(i, 0), pt(i + 1, 0), pt(i + 1, 0.07), pt(i, 0.07)];
     for (const v of [A, C, B, A, D, C]) stripe.push(...v);
   }
-  const band = new THREE.BufferGeometry();
-  band.setAttribute('position', new THREE.Float32BufferAttribute(stripe, 3));
+  const band = geometry({ position: stripe });
   band.computeVertexNormals();
   b.add('line', band, x, 0, z);
   b.add('iron', new THREE.CylinderGeometry(0.1, 0.15, 0.55, 8), x, 0.27, z);
@@ -113,11 +108,7 @@ function palm(b: B, x: number, z: number, seed: number): void {
       }
     }
   }
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-  g.setAttribute('normal', new THREE.Float32BufferAttribute(pos.map((_, i) => (i % 3 === 1 ? 0.95 : 0.2)), 3));
-  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
-  b.add('palm', g, x, 0, z);
+  b.add('palm', geometry({ position: pos, normal: pos.map((_, i) => (i % 3 === 1 ? 0.95 : 0.2)), uv }), x, 0, z);
 }
 
 /** Dark green eight-sided picnic table with four benches fixed to it. */
@@ -183,19 +174,15 @@ export function props(b: B): void {
   b.add('red', new THREE.CylinderGeometry(WISDOM_TREE.trunk * 1.4, WISDOM_TREE.trunk * 1.43, 0.16, 20, 1, true), x, h + 1.17, z);
 
   // Two brick tiers round a lawn with a conifer in the middle.
-  for (const g of RINGS) for (const [r1, r0, top] of [[g.r, g.r - 0.8, 0.36], [g.r - 0.8, g.r - 1.6, 0.18]] as const) {
+  for (const g of RINGS) for (const [r1, r0, top] of [[g.r, g.r - TIER.w, TIER.h], [g.r - TIER.w, g.r - TIER.w * 2, TIER.h / 2]] as const) {
     b.add('brick', new THREE.CylinderGeometry(r1, r1, top, 56, 1, true), g.x, top / 2, g.z);
     b.add('brick', new THREE.RingGeometry(r0, r1, 56).rotateX(-Math.PI / 2), g.x, top, g.z);
     b.add('brick', new THREE.CylinderGeometry(r0, r0, top, 56, 1, true).scale(-1, 1, 1), g.x, top / 2, g.z);
   }
 
   // The fountain: three grey bowls in a pool of blue tiles with a brick rim.
-  const q = POOL, rim = 0.5;
-  b.box('brick', q.x0 - rim, q.x1 + rim, 0, 0.42, q.z0 - rim, q.z0);
-  b.box('brick', q.x0 - rim, q.x1 + rim, 0, 0.42, q.z1, q.z1 + rim);
-  b.box('brick', q.x0 - rim, q.x0, 0, 0.42, q.z0, q.z1);
-  b.box('brick', q.x1, q.x1 + rim, 0, 0.42, q.z0, q.z1);
-  b.box('water', q.x0, q.x1, 0, 0.26, q.z0, q.z1);
+  for (const s of POOL_RIM) b.box('brick', s.x0, s.x1, 0, 0.42, s.z0, s.z1);
+  b.box('water', POOL.x0, POOL.x1, 0, 0.26, POOL.z0, POOL.z1);
   b.add('concrete', new THREE.CylinderGeometry(0.14, 0.3, 2.2, 12), FOUNTAIN.x, 1.1, FOUNTAIN.z);
   for (const [y, size] of [[0.85, 1], [1.5, 0.7], [2.1, 0.42]] as const) b.add('concrete', new THREE.CylinderGeometry(size, size * 0.25, 0.26, 20), FOUNTAIN.x, y, FOUNTAIN.z);
 }

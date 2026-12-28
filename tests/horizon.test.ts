@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { BLOCK_C, BLOCK_D, BOUNDS, FAR_TREES, GATES, WALL_Z } from '../shared/world.ts';
-import { CENTRE, LANDMARKS, MARGALLA, MOSQUES, atBearing, bearingOf, buildings, drop, placeOf } from '../src/horizon-data.ts';
+import { FAR_TREES } from '../shared/placement.ts';
+import { BLOCK_C, BLOCK_D, BOUNDS, GATES, WALL_Z } from '../shared/world.ts';
+import { CENTRE, LANDMARKS, MARGALLA, atBearing, bearingOf, buildings, drop, placeOf } from '../src/horizon-data.ts';
+import { MOSQUES } from '../src/horizon-tables.ts';
 import { CAMPUS, landAt } from '../src/land.ts';
 
 const rad = Math.PI / 180;
@@ -51,7 +53,7 @@ test('nothing outside the campus can be walked into', () => {
   const all = buildings();
   assert.ok(all.length > 3000);
   for (const b of all) assert.ok(clear(b.x, b.z, Math.hypot(b.w, b.d) / 2), `a building at ${b.x}, ${b.z}`);
-  for (const [x, z, size] of MOSQUES) assert.ok(clear(x!, z!, size!));
+  for (const [x, z, size] of MOSQUES) assert.ok(clear(x, z, size));
   for (const l of LANDMARKS) assert.ok(clear(...placeOf(l.lat, l.lon), l.w));
   for (const t of FAR_TREES) assert.ok(clear(t.x, t.z, 4), `a tree at ${t.x}, ${t.z}`);
 });

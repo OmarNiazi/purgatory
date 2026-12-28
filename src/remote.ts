@@ -1,6 +1,6 @@
 /** Another player. Drawn slightly in the past, so their movement stays smooth between updates. */
 import type { PlayerInfo, Pose } from '../shared/protocol.ts';
-import type { Figure } from './crowd.ts';
+import { figureOf, stride, type Figure } from './crowd.ts';
 
 const DELAY = 190;
 
@@ -10,9 +10,8 @@ export class RemotePlayer {
   private readonly track: { at: number; p: Pose }[];
 
   constructor(info: PlayerInfo, now: number) {
-    const [x, y, z, yaw] = info.pose;
     this.name = info.name;
-    this.figure = { id: info.id, shirt: info.shirt, x, y, z, yaw, speed: 0, airborne: false, stride: 0 };
+    this.figure = figureOf(info);
     this.track = [{ at: now, p: info.pose }];
   }
 
@@ -35,7 +34,7 @@ export class RemotePlayer {
     const moved = Math.hypot(x - f.x, z - f.z);
     if (dt > 0) f.speed += (Math.min(9, moved / dt) - f.speed) * (1 - Math.exp(-14 * dt));
     if (f.speed < 0.05) f.speed = 0;
-    f.stride += Math.min(moved, 1) * (f.speed > 4 ? 2.15 : 2.7);
+    stride(f, Math.min(moved, 1));
     f.airborne = Math.abs(b.p[1] - a.p[1]) > 0.12 && k < 1;
     f.x = x;
     f.y = y;

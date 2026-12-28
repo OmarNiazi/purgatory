@@ -1,6 +1,5 @@
 /** The rules of a shared room. Knows nothing about Cloudflare, so it can be tested or hosted anywhere. */
-import { MAX_CHAT, MAX_NAME, MAX_PLAYERS, SHIRTS } from '../shared/protocol.ts';
-import type { PlayerInfo, Pose, ServerMessage } from '../shared/protocol.ts';
+import { MAX_CHAT, MAX_NAME, MAX_PLAYERS, SHIRTS, type PlayerInfo, type Pose, type ServerMessage } from '../shared/protocol.ts';
 import { BOUNDS, SPAWN, groundAt } from '../shared/world.ts';
 
 /** Moves that arrive within this window go out together as one message. */
