@@ -1,0 +1,85 @@
+:root {
+  --ink: #17231c;
+  --paper: #f4f1e8;
+  --leaf: #2f5a40;
+  --sun: #e7b84a;
+  font-family: 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif;
+  color: var(--ink);
+}
+* { box-sizing: border-box; margin: 0; }
+[hidden] { display: none !important; }
+html, body { height: 100%; overflow: hidden; background: #c3d3df; }
+#view { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+
+#join {
+  position: fixed;
+  left: clamp(16px, 7vw, 110px);
+  top: 50%;
+  transform: translateY(-50%);
+  width: min(340px, calc(100vw - 32px));
+  max-height: calc(100vh - 32px);
+  overflow: auto;
+  padding: 28px;
+  background: var(--paper);
+  border-radius: 6px;
+  border-top: 6px solid var(--leaf);
+  display: grid;
+  gap: 8px;
+}
+#join h1 { font-size: 40px; line-height: 1; letter-spacing: -0.03em; font-weight: 700; }
+#note { line-height: 1.45; color: #46544b; margin-bottom: 12px; }
+#note.bad { color: #a3301f; }
+label, legend { font-size: 14px; font-weight: 600; padding: 0; }
+#name {
+  font: inherit;
+  font-size: 17px;
+  padding: 10px 12px;
+  border: 1.5px solid #9aa79d;
+  border-radius: 4px;
+  background: #fff;
+  color: inherit;
+}
+fieldset { border: 0; padding: 0; margin: 10px 0 14px; }
+#shirts { display: flex; justify-content: space-between; margin-top: 8px; }
+#shirts label { cursor: pointer; }
+#shirts input { position: absolute; opacity: 0; }
+#shirts span { display: block; width: 28px; height: 28px; border-radius: 50%; border: 1px solid #0003; }
+#shirts input:checked + span { outline: 3px solid var(--leaf); outline-offset: 2px; }
+#shirts input:focus-visible + span { outline: 3px solid var(--sun); outline-offset: 2px; }
+#join button {
+  font: inherit;
+  font-weight: 600;
+  font-size: 17px;
+  padding: 12px;
+  border: 0;
+  border-radius: 4px;
+  background: var(--leaf);
+  color: #fff;
+  cursor: pointer;
+}
+#join button:hover:enabled { background: #264a34; }
+#credit { margin-top: 14px; font-size: 12px; color: #5a675f; }
+#credit a { color: inherit; }
+#join button:disabled { background: #7d8d82; cursor: default; }
+:focus-visible { outline: 3px solid var(--sun); outline-offset: 2px; }
+
+#labels { position: fixed; inset: 0; overflow: hidden; pointer-events: none; }
+.label { position: absolute; left: 0; top: 0; display: grid; justify-items: center; gap: 5px; will-change: transform; }
+.label span { font-size: 14px; font-weight: 600; color: #fff; padding: 1px 8px 2px; border-radius: 4px; background: #17231cb0; white-space: nowrap; }
+.bubble { max-width: 250px; width: max-content; padding: 7px 11px; border-radius: 10px 10px 10px 3px; background: var(--paper); font-size: 15px; line-height: 1.35; overflow-wrap: anywhere; }
+
+#hud { position: fixed; inset: 0; pointer-events: none; color: #fff; }
+#status { position: absolute; top: 16px; left: 16px; padding: 5px 11px 6px; border-radius: 4px; background: #17231cc0; font-size: 14px; }
+#status.offline { background: #a3301f; }
+#chat { position: absolute; left: 16px; bottom: 16px; width: min(360px, calc(100vw - 32px)); display: grid; gap: 8px; }
+#log { list-style: none; padding: 0; display: grid; gap: 3px; max-height: 32vh; overflow: hidden; align-content: end; }
+#log li { justify-self: start; max-width: 100%; padding: 3px 9px 4px; border-radius: 4px; background: #17231ca8; font-size: 14px; line-height: 1.35; overflow-wrap: anywhere; }
+#log b { font-weight: 600; color: #f0cf7a; }
+#log .event { color: #d5ddd7; }
+#line { width: 100%; pointer-events: auto; font: inherit; font-size: 15px; padding: 8px 11px; border: 0; border-radius: 4px; background: #17231cc0; color: #fff; }
+#line::placeholder { color: #ccd6cf; }
+#line:focus { background: #17231cf0; }
+#keys { position: absolute; right: 16px; bottom: 16px; padding: 6px 11px; border-radius: 4px; background: #17231ca8; font-size: 13px; }
+kbd { font: inherit; font-weight: 600; padding: 0 5px; margin: 0 1px; border-radius: 3px; background: #ffffff2e; }
+#stats { position: absolute; top: 16px; right: 16px; padding: 8px 11px; border-radius: 4px; background: #17231cd0; font: 12px/1.5 Consolas, monospace; }
+@media (max-width: 760px) { #keys { display: none; } }
