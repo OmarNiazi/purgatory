@@ -1,7 +1,8 @@
 /** Player movement against the campus. No rendering code here, so it can be tested on its own. */
 
 export interface Area { x0: number; x1: number; z0: number; z1: number }
-export interface Box extends Area { y0: number; y1: number }
+/** `open` marks a railing or gap that people cannot cross but the camera can see through. */
+export interface Box extends Area { y0: number; y1: number; open?: boolean }
 /** An upright pole. `h` is the height of its top. */
 export interface Post { x: number; z: number; r: number; h: number }
 /** `ground` gives the height of the ground at a point. */

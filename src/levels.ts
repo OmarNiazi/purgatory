@@ -1,50 +1,18 @@
 /** Where the campus steps down to Block C: the bank, the ramp, the steps, their walls and rails, and the pergola. */
 import * as THREE from 'three';
 import { BANK_HEDGES, END_WALL, PERGOLA, POTS } from '../shared/placement.ts';
-import { TREADS } from '../shared/solids.ts';
+import { DOWN, END } from '../shared/stairs.ts';
 import {
-  BANK, BANK_FOOT, BRIDGE, D_LAWN_END, GALLERY, LANE, LANE_SLOPE, LIBRARY, LOW, LOW_END, PLAZA, RAMP, SEAT_WALL, STEPS_DOWN, STEPS_END, STEPS_UP,
-  groundAt, seeded,
+  BANK, BANK_FOOT, D_LAWN_END, LANE, LANE_SLOPE, LOW, LOW_END, PLAZA, RAMP, SEAT_WALL, STEPS_DOWN, STEPS_END, groundAt, seeded,
 } from '../shared/world.ts';
 import type { B } from './materials.ts';
-
-type Point = readonly [number, number, number];
-
-/** Steel rail between two points on the floor: posts, a handrail and two thinner bars. */
-function steelRail(b: B, from: Point, to: Point): void {
-  const at = (t: number, h: number): Point => [from[0] + (to[0] - from[0]) * t, from[1] + (to[1] - from[1]) * t + h, from[2] + (to[2] - from[2]) * t];
-  const n = Math.max(1, Math.round(Math.hypot(to[0] - from[0], to[2] - from[2]) / 1.5));
-  for (let i = 0; i <= n; i++) b.bar('steel', at(i / n, 0), at(i / n, 0.95), 0.025);
-  b.bar('steel', at(0, 0.95), at(1, 0.95), 0.03, 6);
-  for (const h of [0.35, 0.65]) b.bar('steel', at(0, h), at(1, h), 0.014, 4);
-}
+import { flight, steelRail } from './stairs.ts';
 
 function steps(b: B): void {
-  // A pale stone tread with a thin nose on every step.
-  for (const { area: a, y, brick } of TREADS) {
-    b.box('marble', a.x0, a.x1, LOW - 0.05, y - 0.03, a.z0, a.z1);
-    b.box(brick ? 'brick' : 'marble', a.x0 - 0.02, a.x1 + 0.02, y - 0.03, y + 0.005, a.z0 - 0.01, a.z1 + 0.01);
-  }
-  const { x0, x1 } = STEPS_DOWN;
-  b.box('tan', x0, x1, LOW, 0, STEPS_DOWN.z1, STEPS_UP.z0);
-  b.box('tan', x0, x1, LOW, 0, STEPS_UP.z1, 22);
-  b.box('tan', x0 - 0.05, x1, LOW, 0.02, STEPS_DOWN.z0 - 0.12, STEPS_DOWN.z0);
-
-  // The bridge from the top of the steps to the library's floor, on two posts, with a flat roof over it.
-  b.box('marble', BRIDGE.x0, BRIDGE.x1, LIBRARY - 0.25, LIBRARY, BRIDGE.z0, BRIDGE.z1);
-  for (const x of [BRIDGE.x0 + 0.2, BRIDGE.x1 - 0.4]) for (const z of [BRIDGE.z0 + 0.1, BRIDGE.z1 - 0.3]) b.box('tan', x, x + 0.2, LOW, LIBRARY - 0.25, z, z + 0.2);
-  b.box('slat', x0 - 0.4, BRIDGE.x1, LIBRARY + 2.75, LIBRARY + 2.87, BRIDGE.z0 - 0.4, BRIDGE.z1 + 0.4);
-  for (const x of [x0, x1, BRIDGE.x1 - 0.2]) for (const z of [BRIDGE.z0 - 0.15, BRIDGE.z1 + 0.15]) b.bar('line', [x, x < 0 ? 0 : LIBRARY - 0.25, z], [x, LIBRARY + 2.75, z], 0.055, 8);
-
-  const down = STEPS_DOWN, up = STEPS_UP;
-  for (const z of [down.z0 - 0.05, down.z1 + 0.35]) steelRail(b, [x0, 0, z], [x1, LOW, z]);
-  steelRail(b, [x0, 0, down.z1 + 0.35], [x1, 0, down.z1 + 0.35]);
-  for (const z of [up.z0 + 0.03, up.z1 - 0.03]) {
-    steelRail(b, [x0, 0, z], [x1, LIBRARY, z]);
-    steelRail(b, [x1, LIBRARY, z], [BRIDGE.x1, LIBRARY, z]);
-  }
-  steelRail(b, [x1 - 0.05, 0, up.z1], [x1 - 0.05, 0, 22]);
-  steelRail(b, [GALLERY.x0, LIBRARY, GALLERY.z0 + 0.05], [GALLERY.x1, LIBRARY, GALLERY.z0 + 0.05]);
+  const { x0, z0, z1 } = STEPS_DOWN;
+  flight(b, DOWN);
+  flight(b, END, [], 'brick');
+  b.box('tan', x0 - 0.05, x0, LOW, -0.03, z0, z1);
 }
 
 function ramp(b: B): void {

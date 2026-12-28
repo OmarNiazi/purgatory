@@ -344,7 +344,7 @@ function lines(): THREE.LineSegments {
     let last: P[] | null = null;
     for (let i = 0; i < p.length; i += 2) {
       const x = p[i]!, z = p[i + 1]!, j = i ? i - 2 : i, dx = p[j + 2]! - p[j]!, dz = p[j + 3]! - p[j + 1]!, len = Math.hypot(dx, dz) || 1;
-      if (x > BOUNDS.x0 - 20 && x < BOUNDS.x1 + 20 && z > BOUNDS.z0 - 20 && z < BOUNDS.z1 + 40) continue;
+      if (x > BOUNDS.x0 - 20 && x < BOUNDS.x1 + 20 && z > BOUNDS.z0 - 20 && z < BOUNDS.z1 + 23) continue;
       const y = landAt(x, z), ox = -dz / len, oz = dx / len, ends: P[] = [];
       lattice(x, y, z, 6.4, 31, 7, () => steel, Math.atan2(dz, dx));
       for (const [h, arm] of [[19, 4.6], [23.5, 4], [28, 3.4]] as const) for (const s of [-1, 1]) {

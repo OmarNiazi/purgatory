@@ -3,9 +3,10 @@ import { test } from 'node:test';
 import { BODY, moveBody, rayDistance, type Solids, type Vec } from '../shared/collide.ts';
 import { BENCHES, GAZEBOS } from '../shared/placement.ts';
 import { SOLIDS } from '../shared/solids.ts';
+import { ENTRY, FLOORS, HALL, LIFT, STAIRS, WELL } from '../shared/stairs.ts';
 import {
-  BANK, BLOCK_C, BOUNDS, C_PATH, C_PORCH, GALLERY, HALF_FLOOR, LANE, LAWN, LIBRARY, LOW, PORCH_BACK, RAMP, SPAWN, STEPS_DOWN, STEPS_END,
-  STEPS_UP, WISDOM_BED, WISDOM_TREE, groundAt,
+  BANK, BLOCK_B, BLOCK_C, BOUNDS, BRIDGE, C_PATH, C_PORCH, HALF_FLOOR, LANE, LAWN, LIBRARY, LOW, PORCH_BACK, RAMP, SPAWN, STEPS_DOWN, STEPS_END,
+  TERRACE, WISDOM_BED, WISDOM_TREE, groundAt,
 } from '../shared/world.ts';
 
 /** Walks at a steady speed. `hops` counts the frames where the feet were off the ground. */
@@ -29,9 +30,9 @@ test('walking at the middle of Block C stops at the glass', () => {
 });
 
 test('both porches of Block C can be walked into, up to the basement doors', () => {
-  for (const x of [BLOCK_C.x0 + C_PORCH / 2 + 0.8, BLOCK_C.x1 - C_PORCH / 2 - 0.8]) {
+  for (const [x, back] of [[LIFT.x - 1.5, HALL.z1], [BLOCK_C.x1 - C_PORCH / 2 - 0.8, PORCH_BACK]] as const) {
     const p = walk({ x, y: LOW, z: 12.2 }, 0, 4, 6);
-    assert.ok(Math.abs(p.z - (PORCH_BACK - BODY.radius)) < 0.01, `x=${x} stopped at z=${p.z}`);
+    assert.ok(Math.abs(p.z - (back - BODY.radius)) < 0.01, `x=${x} stopped at z=${p.z}`);
     assert.equal(p.y, LOW);
   }
 });
@@ -54,16 +55,76 @@ test('the ramp leads from the lawn path down to the plaza and back up', () => {
   assert.ok(up.p.z < C_PATH.z1 && Math.abs(up.p.y) < 0.01, `ended at y=${up.p.y}, z=${up.p.z}`);
 });
 
-test('steps beside Block B lead down to the basement and up to the library doors', () => {
+test('steps lead from the lane down to the plaza', () => {
   const low = stroll({ x: -5, y: 0, z: (STEPS_DOWN.z0 + STEPS_DOWN.z1) / 2 }, 3.1, 0, 2.6);
   assert.ok(Math.abs(low.p.y - LOW) < 0.01 && low.hops === 0, `ended at y=${low.p.y}, ${low.hops} hops`);
   const back = stroll(low.p, -3.1, 0, 2.6);
   assert.ok(Math.abs(back.p.y) < 0.01 && back.p.x < STEPS_DOWN.x0, `came back to y=${back.p.y}, x=${back.p.x}`);
+});
 
-  const high = stroll({ x: -5, y: 0, z: (STEPS_UP.z0 + STEPS_UP.z1) / 2 }, 3.1, 0, 5.2);
-  assert.ok(Math.abs(high.p.y - LIBRARY) < 0.01 && high.p.x > GALLERY.x0 + 3, `ended at y=${high.p.y}, x=${high.p.x}`);
-  const door = stroll(high.p, 0, 3.1, 2);
-  assert.ok(Math.abs(door.p.z - (PORCH_BACK - BODY.radius)) < 0.01 && Math.abs(door.p.y - LIBRARY) < 0.01, `stopped at z=${door.p.z}, y=${door.p.y}`);
+const middle = (BRIDGE.z0 + BRIDGE.z1) / 2;
+
+test('the library doors are straight across the lane from Block B', () => {
+  const start = { x: BLOCK_B[1].x1 + 0.4, y: 0, z: middle };
+  const p = stroll(start, 3.1, 0, 8);
+  assert.ok(Math.abs(p.p.x - (ENTRY.x1 - BODY.radius)) < 0.01 && Math.abs(p.p.y - LIBRARY) < 0.01 && p.hops === 0, `ended at x=${p.p.x}, y=${p.p.y}`);
+  const back = stroll(p.p, -3.1, 0, 8);
+  assert.ok(back.p.x < BLOCK_B[1].x1 + 0.4 && Math.abs(back.p.y) < 0.01 && back.hops === 0, `came back to x=${back.p.x}, y=${back.p.y}`);
+  // The lane runs under the bridge, all the way from the lawn.
+  assert.ok(walk({ x: -6.8, y: 0, z: 10 }, 0, 3.1, 8).z > BRIDGE.z1 - 2);
+});
+
+test('the staircase by the lift goes from the basement to the sixth floor and back', () => {
+  const lanes = [0, 1].map((k) => (STAIRS[k]!.area.z0 + STAIRS[k]!.area.z1) / 2) as [number, number];
+  let p: Vec = { x: WELL.x1 + 1, y: LOW, z: lanes[0] };
+  const go = (vx: number, vz: number, seconds: number) => {
+    const r = stroll(p, vx, vz, seconds);
+    assert.equal(r.hops, 0, `left the ground near y=${r.p.y}`);
+    p = r.p;
+  };
+  const over = (lanes[0] - lanes[1]) / 3;
+  for (const y of FLOORS.slice(1)) {
+    go(-3, 0, 2.4);
+    go(0, -3, over);
+    go(3, 0, 2.2);
+    assert.ok(Math.abs(p.y - y) < 0.01 && p.x > WELL.x1, `expected y=${y}, got y=${p.y} at x=${p.x}`);
+    go(0, 3, over);
+  }
+  assert.ok(Math.abs(p.y - FLOORS.at(-1)!) < 0.01);
+  // At the top there is a rail where the next flight would start.
+  go(-3, 0, 2);
+  assert.ok(p.x > WELL.x1, `fell into the stairwell at x=${p.x}, y=${p.y}`);
+  for (const y of FLOORS.slice(0, -1).reverse()) {
+    go(0, -3, over);
+    go(-3, 0, 2.4);
+    go(0, 3, over);
+    go(3, 0, 2.2);
+    assert.ok(Math.abs(p.y - y) < 0.01, `expected y=${y}, got y=${p.y} at x=${p.x}`);
+  }
+});
+
+test('both bridge decks lead from the stair hall to Block B', () => {
+  for (const y of FLOORS.slice(2, 4)) {
+    const hall = stroll({ x: LIFT.x - 1, y, z: LIFT.z + 3.6 }, -3.1, 0, 2);
+    const entry = stroll(hall.p, 0, 3.1, 1.6), far = stroll(entry.p, -3.1, 0, 8);
+    assert.ok(Math.abs(far.p.x - (BLOCK_B[1].x1 + BODY.radius)) < 0.01 && Math.abs(far.p.y - y) < 0.01, `ended at x=${far.p.x}, y=${far.p.y}`);
+    for (const s of [-1, 1]) {
+      const edge = stroll({ x: -2, y, z: middle }, 0, 6 * s, 2);
+      assert.ok(Math.abs(edge.p.y - y) < 0.01, `fell off the bridge to y=${edge.p.y}`);
+    }
+  }
+});
+
+test('nobody can fall out of the open end of Block C', () => {
+  FLOORS.forEach((y, i) => {
+    if (!i) return;
+    const out = stroll({ x: 7, y, z: 26 }, -6, 0, 2);
+    assert.ok(out.p.x > HALL.x0 && Math.abs(out.p.y - y) < 0.01, `floor ${i}: x=${out.p.x}, y=${out.p.y}`);
+    const well = stroll({ x: 9, y, z: 26 }, 0, -6, 2);
+    assert.ok(well.p.z > WELL.z1 && Math.abs(well.p.y - y) < 0.01, `floor ${i}: z=${well.p.z}, y=${well.p.y}`);
+    const front = stroll({ x: LIFT.x - 1.2, y, z: LIFT.z }, 0, -6, 4);
+    assert.ok(Math.abs(front.p.y - y) < 0.01, `floor ${i}: z=${front.p.z}, y=${front.p.y}`);
+  });
 });
 
 test('the steps at the Block D end lead down to the plaza and back up', () => {
@@ -80,8 +141,8 @@ test('nobody can climb the retaining walls or fall over the railings', () => {
   assert.ok(wall.p.x > RAMP.x0 && wall.p.y < -1.5, `climbed to x=${wall.p.x}, y=${wall.p.y}`);
   const rail = stroll({ x: -6, y: 0, z: 6.6 }, 6, 0, 2);
   assert.ok(rail.p.x < RAMP.x0 && rail.p.y === 0, `went over to x=${rail.p.x}, y=${rail.p.y}`);
-  const gallery = stroll({ x: GALLERY.x0 + 4, y: LIBRARY, z: GALLERY.z0 + 2 }, 0, -6, 2);
-  assert.ok(gallery.p.z > GALLERY.z0 && Math.abs(gallery.p.y - LIBRARY) < 0.01, `fell to y=${gallery.p.y}`);
+  const terrace = stroll({ x: 0, y: 0, z: TERRACE.z0 + 2 }, 0, -6, 2);
+  assert.ok(terrace.p.z > TERRACE.z0 && terrace.p.y === 0, `fell to y=${terrace.p.y}`);
 });
 
 test('the grass bank and the lane can be walked down without hopping', () => {

@@ -1,7 +1,7 @@
 /** Blocks A and B: cream walls, teal tile bands, bay windows along the top floor, brick entrances and tiled domes. */
 import * as THREE from 'three';
 import { SPIRALS } from '../shared/placement.ts';
-import { BLOCK_A, BLOCK_B, PORTAL_A, PORTAL_B } from '../shared/world.ts';
+import { BLOCK_A, BLOCK_B, BRIDGE, PORTAL_A, PORTAL_B } from '../shared/world.ts';
 import type { B, Mat } from './materials.ts';
 import { sign } from './signs.ts';
 
@@ -136,6 +136,17 @@ function portal(b: B, at: { x: number; z: number; turn: number }, letter: string
   return sign(letter, 0.95, 0.95, [at.x + u * cos + out * sin, 2.3, at.z - u * sin + out * cos], at.turn, '#ffffff', '#15171a');
 }
 
+/** Block B's door onto the lane: dark glass in a stone frame under a teal band. `u` is its middle. */
+function laneDoor(f: Facade, u: number): void {
+  for (const s of [-1, 1]) f.box('stone', u + s * 1.5, u + s * 2, 0, 3.1, 0, 0.22);
+  f.box('stone', u - 2, u + 2, 2.75, 3.25, 0, 0.26);
+  f.box('teal', u - 2, u + 2, 3.32, 3.5, 0, 0.08);
+  f.box('glass', u - 1.5, u + 1.5, 0.02, 2.75, 0.02, 0.08);
+  for (const d of [-1.5, -0.75, 0, 0.75, 1.5]) f.box('iron', u + d - 0.04, u + d + 0.04, 0, 2.75, 0.04, 0.13);
+  f.box('iron', u - 1.5, u + 1.5, 2.2, 2.28, 0.04, 0.13);
+  f.box('marble', u - 2, u + 2, 0, 0.06, 0, 0.9);
+}
+
 /** An open stair winding round a column, inside a tall square frame with a teal top. */
 function spiralStair(b: B, x: number, z: number): void {
   b.add('tan', new THREE.CylinderGeometry(0.42, 0.42, 11.6, 14), x, 5.8, z);
@@ -191,13 +202,15 @@ export function olderBlocks(b: B): THREE.Mesh[] {
   topFloor(lawn, wl, TOP_FLOOR, HEIGHT, 4.2, 0);
   topFloor(gates, wf, TOP_FLOOR, HEIGHT, 4.1, 0);
   columns(lawn, [-10.5, 4.2, 12.6], TOP_FLOOR - 0.4, 0.9);
-  columns(gates, [-18, -8.2, 0, 8.2], TOP_FLOOR - 0.4, 0.9);
+  columns(gates, [-17, -11.5, 0.5, 6.5], TOP_FLOOR - 0.4, 0.9);
   const west2 = facade(b, (west.x0 + west.x1) / 2, west.z0, Math.PI);
   plainFloors(west2, west.x1 - west.x0, [0, FLOOR], 4, 0);
   topFloor(west2, west.x1 - west.x0, TOP_FLOOR, HEIGHT, 4, 0);
   const east = facade(b, front.x1, (front.z0 + front.z1) / 2, Math.PI / 2);
-  plainFloors(east, front.z1 - front.z0, [0, FLOOR], 4.4, 0);
-  topFloor(east, front.z1 - front.z0, TOP_FLOOR, HEIGHT, 4.4, 0);
+  // No windows where the bridge comes in. Below it is the way in from the lane, opposite the library.
+  plainFloors(east, front.z1 - front.z0, [0, FLOOR], 4.4, 5);
+  topFloor(east, front.z1 - front.z0, TOP_FLOOR, HEIGHT, 4.4, 5);
+  laneDoor(east, (front.z0 + front.z1 - BRIDGE.z0 - BRIDGE.z1) / 2);
   // The wall that turns the inside corner, behind the entrance.
   facade(b, PORTAL_B.x, PORTAL_B.z, PORTAL_B.turn).box('tan', -7.7, 7.7, 0, HEIGHT, -7.7, 0);
   panels(b, west.x0 + 3, west.x1 - 6, west.z0 + 3, front.z0 - 6, HEIGHT);

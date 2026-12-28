@@ -1,13 +1,14 @@
-/** The campus as one group: the ground, courts and walls from here, buildings from blocks.ts and older.ts, the steps down
- *  to Block C from levels.ts and smaller things from props.ts. */
+/** The campus as one group: the ground, courts and walls from here, buildings from blocks.ts and older.ts, what joins
+ *  Blocks B and C from bridge.ts, the steps down to Block C from levels.ts and smaller things from props.ts. */
 import * as THREE from 'three';
 import type { Area } from '../shared/collide.ts';
 import { GAZEBOS, SHADES, SHADE_POSTS } from '../shared/placement.ts';
 import {
   B_LAWN, COURT, CRICKET, C_PATH, D_LAWN_END, FOUNTAIN, GARDEN, GATES, LANE, LANE_SLOPE, LAWN, LOW, LOW_END, PLAZA, RAMP,
-  ROUND_GARDEN, WALKWAY, WALL_Z,
+  ROUND_GARDEN, TERRACE, WALKWAY, WALL_Z,
 } from '../shared/world.ts';
 import { modernBlocks, modernSigns } from './blocks.ts';
+import { bridgeSide, bridgeSigns } from './bridge.ts';
 import { Builder } from './builder.ts';
 import { CAMPUS } from './land.ts';
 import { levels } from './levels.ts';
@@ -40,7 +41,9 @@ function ground(b: B): void {
   flat(b, 'pavers', { ...LANE, z1: LANE_SLOPE.z0 }, 0.012);
   flat(b, 'pavers', { x0: -42, x1: -31, z0: -98, z1: -20 }, 0.004);
   flat(b, 'pavers', { x0: -44, x1: -8, z0: -20, z1: 22 }, -0.02);
-  flat(b, 'pavers', { x0: -8, x1: edge, z0: 13, z1: 22 }, 0.004);
+  flat(b, 'pavers', { x0: -8, x1: edge, z0: 13, z1: TERRACE.z1 }, 0.004);
+  // The boundary wall, seen past the bridge. Both ends are out of sight behind the blocks.
+  b.box('brick', -20, 24, LOW, 2.3, TERRACE.z1, TERRACE.z1 + 0.3);
   flat(b, 'grass', B_LAWN, 0);
   // Paved court round the fountain, with a path straight through to Block A's door.
   flat(b, 'pavers', { x0: -31, x1: -8, z0: FOUNTAIN.z - 1.6, z1: FOUNTAIN.z + 1.6 }, 0.016);
@@ -99,12 +102,13 @@ export function buildCampus(textures: Textures): THREE.Group {
   ground(b);
   modernBlocks(b);
   levels(b);
+  bridgeSide(b);
   const letters = olderBlocks(b);
   props(b);
   surroundings(b);
   const group = b.build(materials(textures), GROUND);
   // Walls first, then the ground they hide, so covered ground costs nothing.
   for (const mesh of group.children) mesh.renderOrder = GROUND.includes(mesh.name as Mat) ? 2 : 1;
-  group.add(...modernSigns(), ...letters);
+  group.add(...modernSigns(), ...bridgeSigns(), ...letters);
   return group;
 }

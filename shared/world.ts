@@ -44,7 +44,7 @@ export const COURT: Area = { x0: 88, x1: 116, z0: -86, z1: -56 };
 export const CRICKET = { x: 178, z: -56, r: 53 };
 
 export const BLOCK_A: Area = { x0: -74, x1: -42, z0: -98, z1: -23 };
-export const BLOCK_B: [west: Area, front: Area] = [{ x0: -72, x1: -44, z0: -20, z1: 45 }, { x0: -44, x1: -3, z0: 22, z1: 44 }];
+export const BLOCK_B: [west: Area, front: Area] = [{ x0: -72, x1: -44, z0: -20, z1: 45 }, { x0: -44, x1: -8, z0: 22, z1: 44 }];
 export const BLOCK_C: Area = { x0: 5, x1: 68, z0: 13, z1: 41 };
 export const BLOCK_D: Area = { x0: 82, x1: 160, z0: 14, z1: 42 };
 /** Block C has an open porch at each end, this wide, running back to PORCH_BACK. */
@@ -52,19 +52,17 @@ export const C_PORCH = 10.8;
 export const PORCH_BACK = 20.8;
 export const PORCH_H = 7.4;
 
-/** Steps rise by this much each. Eleven of them make half a floor. */
-export const RISERS = 11;
-export const RISE = HALF_FLOOR / RISERS;
-/** Beside Block B: one flight down to the plaza and basement, one up to the library. Both climb along x. */
-export const STEPS_DOWN: Area = { x0: -3, x1: 0.3, z0: 11.2, z1: 14.5 };
-export const STEPS_UP: Area = { x0: -3, x1: 0.3, z0: 15.3, z1: 18.5 };
+/** Two decks between Blocks B and C, on their first and second floors. The doors below them face each other across the lane. */
+export const BRIDGE: Area = { x0: BLOCK_B[1].x1, x1: BLOCK_C.x0, z0: 28.25, z1: 35.75 };
+/** Level with the lane, under the bridge and behind it. Between here and the plaza the ground beside Block C is low. */
+export const TERRACE: Area = { x0: -3, x1: BLOCK_C.x0, z0: 27.4, z1: 52 };
+/** From the lane down to the plaza, and from the terrace up to the library's floor. Both climb along x. */
+export const STEPS_DOWN: Area = { x0: -3, x1: 0.3, z0: 11.3, z1: 13.7 };
+export const STEPS_UP: Area = { x0: 1.4, x1: BLOCK_C.x0, z0: 30.4, z1: 33.6 };
 /** From the lawn path down to the plaza at the Block D end. */
 export const STEPS_END: Area = { x0: 67, x1: 70.4, z0: -3.3, z1: 0.44 };
-/** The library's own floor outside its doors, reached by a bridge from the steps. */
-export const BRIDGE: Area = { x0: 0.3, x1: 5, z0: 15.3, z1: 18.5 };
-export const GALLERY: Area = { x0: 5, x1: 15.8, z0: 15.3, z1: 20.8 };
 
-export const BOUNDS: Area = { x0: -41.5, x1: 231, z0: -151, z1: 21 };
+export const BOUNDS: Area = { x0: -41.5, x1: 231, z0: -151, z1: 38 };
 export const SPAWN = { x: 38, z: -18, spread: 5 };
 
 /** Repeatable random numbers, so every player sees the same trees. */
@@ -90,7 +88,7 @@ export function groundAt(x: number, z: number): number {
   const down = (z0: number, z1: number) => LOW * Math.min(1, Math.max(0, (z - z0) / (z1 - z0)));
   if (x >= RAMP.x0 && x < LOW_END && z >= LANE_SLOPE.z0) {
     if (x >= LANE.x0) return x > LANE.x1 && z < D_LAWN_END ? 0 : down(LANE_SLOPE.z0, LANE_SLOPE.z1);
-    if (z < C_PATH.z1) return 0;
+    if (z < C_PATH.z1 || (x < TERRACE.x1 && z >= TERRACE.z0)) return 0;
     if (x < RAMP.x1) return down(RAMP.z0, RAMP.z1);
     if (x < BANK.x1 && z < BANK.z1) return z < BANK.z0 ? 0 : (BANK_FOOT * (z - BANK.z0)) / (BANK.z1 - BANK.z0);
     return LOW;

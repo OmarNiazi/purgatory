@@ -11,6 +11,9 @@ const KEYS: Record<string, [number, number]> = {
   KeyW: [0, 1], ArrowUp: [0, 1], KeyS: [0, -1], ArrowDown: [0, -1], KeyA: [-1, 0], ArrowLeft: [-1, 0], KeyD: [1, 0], ArrowRight: [1, 0],
 };
 
+/** What the camera cannot see through. */
+const OPAQUE = SOLIDS.boxes.filter((b) => !b.open);
+
 /** Whether the keyboard belongs to the chat box or the join form right now. */
 const typing = () => document.activeElement instanceof HTMLInputElement;
 
@@ -130,7 +133,7 @@ export class LocalPlayer {
     const eye = { x: this.pos.x, y: this.eyeY + 1.52, z: this.pos.z };
     const cp = Math.cos(this.pitch);
     const back = { x: Math.sin(this.look) * cp, y: -Math.sin(this.pitch), z: Math.cos(this.look) * cp };
-    let room = rayDistance(eye, back, this.zoom + 0.3, SOLIDS.boxes) - 0.3;
+    let room = rayDistance(eye, back, this.zoom + 0.3, OPAQUE) - 0.3;
     // Stop before the ground too, which can be a bank or a wall behind the player.
     for (let t = 0.4; t < room; t += 0.2) if (eye.y + back.y * t < groundAt(eye.x + back.x * t, eye.z + back.z * t) + 0.25) room = t - 0.2;
     room = Math.max(0.5, room);

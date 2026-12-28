@@ -17,10 +17,12 @@ Both sides share `shared/protocol.ts` (messages and limits) and `shared/world.ts
 |---|---|
 | `shared/world.ts` | Levels, areas, buildings, `groundAt(x, z)` |
 | `shared/placement.ts` | What stands where: trees, benches, lamps, hedges |
-| `shared/solids.ts` | Collision boxes and posts, worked out from the two above |
+| `shared/solids.ts` | Collision boxes and posts, worked out from the layout, the stairs and what stands on the ground |
+| `shared/stairs.ts` | Flights of steps, and the floors of Block C's open stair hall |
 | `shared/collide.ts` | Walking, steps, slopes, walls, the camera ray |
 | `src/builder.ts`, `src/materials.ts` | Collect shapes and merge them into one mesh per material |
-| `src/campus.ts` | Puts the campus together from `src/blocks.ts` (C and D), `src/older.ts` (A and B), `src/levels.ts` and `src/props.ts` |
+| `src/stairs.ts` | Draws a flight of steps or a steel railing |
+| `src/campus.ts` | Puts the campus together from `src/blocks.ts` (C and D), `src/older.ts` (A and B), `src/bridge.ts` (between B and C), `src/levels.ts` and `src/props.ts` |
 | `src/horizon.ts` | Puts the surroundings together from `src/land.ts` and `src/city.ts` |
 | `src/quality.ts` | Lowers the picture quality on slow computers |
 

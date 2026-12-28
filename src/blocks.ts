@@ -2,9 +2,9 @@
  * Blocks C and D, modelled from a 2022 campus tour video, 2026 Instagram photos, the university's own photos
  * and satellite views. Heights here start at the basement floor, half a storey below the lawn.
  * Both have eight storeys: a two-storey row of tall glass, a terrace level, two plain window floors, a
- * cornice, then three finned floors around two tall glass panels.
+ * cornice, then three finned floors around two tall glass panels. Block C's open end facing Block B is in bridge.ts.
  */
-import { BLOCK_C, BLOCK_D, C_PORCH, GALLERY, LIBRARY, LOW, PORCH_BACK, PORCH_H } from '../shared/world.ts';
+import { BLOCK_C, BLOCK_D, C_PORCH, LOW, PORCH_BACK, PORCH_H } from '../shared/world.ts';
 import type { B, Mat } from './materials.ts';
 import { nameSign, sign } from './signs.ts';
 
@@ -20,7 +20,7 @@ function windowAt(b: B, wall: Mat, xc: number, y0: number, w: number, h: number,
 }
 
 /** White two-bar rail along x, or along z when `side` is set. */
-function rail(b: B, u0: number, u1: number, y: number, v: number, side = false): void {
+export function rail(b: B, u0: number, u1: number, y: number, v: number, side = false): void {
   const put = (a0: number, a1: number, y0: number, y1: number, t: number) =>
     side ? b.box('line', v - t, v + t, y0, y1, a0, a1) : b.box('line', a0, a1, y0, y1, v - t, v + t);
   if (u0 > u1) [u0, u1] = [u1, u0];
@@ -65,7 +65,7 @@ function finned(b: B, wall: Mat, x0: number, x1: number, floors: number[], y0: n
 }
 
 /** Windows down a wall that faces along x. `out` is the way it faces. */
-function sideWindows(b: B, x: number, out: 1 | -1, z0: number, z1: number, floors: number[]): void {
+export function sideWindows(b: B, x: number, out: 1 | -1, z0: number, z1: number, floors: number[]): void {
   const n = Math.max(1, Math.round((z1 - z0) / 4.2));
   for (const y of floors) for (let i = 0; i < n; i++) {
     const z = z0 + ((z1 - z0) * (i + 0.5)) / n;
@@ -93,7 +93,8 @@ const OPEN = 2.4;
 function blockC(b: B): void {
   const wall: Mat = 'cream', { x0, x1, z0: z, z1: zb } = BLOCK_C;
   const p0 = x0 + C_PORCH, p1 = x1 - C_PORCH, sec = (p1 - p0) / 5;
-  const T = z + 6, t0 = x0 + 4.5, t1 = x1 - 4.5, bay = 3.5;
+  // The tower is level with the end of the porch towards Block B, and set back at the Block D end.
+  const T = z + 6, t0 = x0, t1 = x1 - 4.5, bay = 3.5;
   const BAND = 6.95, DECK = 8.6, ROW1 = 11.6, ROW2 = 15.4, COR = 19.2, TOP = 31.2;
   const upper = [19.65, 23.45, 27.25];
 
@@ -120,8 +121,8 @@ function blockC(b: B): void {
   }
 
   // The tall block: two plain window floors, then the cornice.
-  b.box(wall, t0 + bay, t1 - bay, 8, COR, T, zb);
-  b.box(wall, t0 + OPEN, t0 + bay, 8, COR, T + 6, zb);
+  b.box(wall, p0, t1 - bay, 8, COR, T, zb);
+  b.box(wall, t0 + bay, p0, 11.1, COR, T, T + 0.3);
   b.box(wall, t1 - bay, t1 - OPEN, 8, COR, T + 6, zb);
   for (let s = 0; s < 5; s++) for (const k of [-1, 0, 1]) {
     const xc = p0 + sec * (s + 0.5) + k * 2.35;
@@ -129,8 +130,11 @@ function blockC(b: B): void {
     b.box('glass', xc - 0.75, xc + 0.75, ROW1 + 0.55, ROW1 + 2.6, T - 0.02, T + 0.1);
     for (const e of [-1, 1]) b.box(wall, xc + e * 0.83 - 0.08, xc + e * 0.83 + 0.08, ROW1 + 0.2, ROW1 + 2.75, T - 0.35, T);
   }
-  b.box(wall, t0 - 1.5, t1 + 1.5, COR, COR + 0.42, T - 1.6, zb + 1);
-  b.box('shade', t0 - 1.5, t1 + 1.5, COR - 0.05, COR, T - 1.6, zb + 1);
+  // The cornice, in strips where it passes the open stairwell.
+  for (const [c0, c1, v0, v1] of [[p0, t1 + 1.5, T - 1.6, zb + 1], [t0 - 1.5, p0, T - 1.6, T + 0.3], [t0 - 1.5, t0 + 0.3, T + 0.3, zb + 1], [t0 + 0.3, p0, zb, zb + 1]] as const) {
+    b.box(wall, c0, c1, COR, COR + 0.42, v0, v1);
+    b.box('shade', c0, c1, COR - 0.05, COR, v0, v1);
+  }
 
   // Above the cornice: fins, glass, fins, glass, fins.
   b.box(wall, p0, p1, COR + 0.42, TOP - 0.4, T + 1.4, zb);
@@ -150,44 +154,54 @@ function blockC(b: B): void {
     const put = (mat: Mat, u0: number, u1: number, ...ends: Ends) => b.box(mat, at(u0), at(u1), ...ends);
     const wing = (mat: Mat, u0: number, u1: number, ...ends: Ends) => b.box(mat, px(u0), px(u1), ...ends);
     // The end towers: a column of single windows, then open corner balconies.
-    put(wall, bay, inner, COR + 0.42, TOP + 1.4, T, zb);
-    put(wall, OPEN, bay, COR + 0.42, TOP - 0.6, T + 6, zb);
-    for (const f of [ROW1, ROW2, ...upper]) windowAt(b, wall, at((bay + inner) / 2), f + 0.95, 1.15, 1.9, T);
+    put(wall, bay, inner, COR + 0.42, TOP + 1.4, T, e > 0 ? T + 0.3 : zb);
+    if (e < 0) put(wall, OPEN, bay, COR + 0.42, TOP - 0.6, T + 6, zb);
+    for (const f of [ROW1, ROW2, ...upper]) windowAt(b, wall, at(inner - 1.4), f + 0.95, 1.15, 1.9, T);
     for (const f of [ROW1, ROW2, ...upper]) {
       const top = f === upper[2], h = top ? 0.5 : 3.8;
-      put(wall, 0, bay, f - 0.25, f, T, T + 6);
-      put(wall, 0, bay, f, f + 0.5, T, T + 0.22);
-      put(wall, 0, 0.22, f, f + 0.5, T, T + 6);
+      put(wall, 0, bay, f - 0.25, f + 0.5, T, T + 0.22);
       if (!top) {
         put(wall, 0, bay, f + 2.75, f + h, T, T + 0.22);
-        put(wall, 0, 0.22, f + 2.75, f + h, T, T + 6);
-        for (const [u0, u1, v0, v1] of [[0, 0.65, T, T + 0.65], [bay - 0.4, bay, T, T + 0.22], [0, 0.22, T + 4.6, T + 6]] as const) put(wall, u0, u1, f, f + h, v0, v1);
+        for (const [u0, u1, v1] of [[0, 0.65, T + 0.65], [bay - 0.4, bay, T + 0.22]] as const) put(wall, u0, u1, f, f + h, T, v1);
       }
       rail(b, at(0.3), at(bay - 0.2), f + 0.5, T + 0.11);
+      if (e > 0) continue;
+      put(wall, 0, bay, f - 0.25, f, T + 0.22, T + 6);
+      put(wall, 0, 0.22, f, f + 0.5, T, T + 6);
+      if (!top) {
+        put(wall, 0, 0.22, f + 2.75, f + h, T, T + 6);
+        put(wall, 0, 0.22, f, f + h, T + 4.6, T + 6);
+      }
       rail(b, T + 0.4, T + 5, f + 0.5, at(0.11), true);
     }
-    slats(b, at(-0.7), at(bay), TOP - 0.2, T - 0.7, T + 5.5);
+    slats(b, at(-0.7), at(bay), TOP - 0.2, T - 0.7, e > 0 ? T + 2.4 : T + 5.5);
     put('slat', 0.2, 0.32, upper[2]!, TOP - 0.3, T + 0.2, T + 0.32);
 
     // The open porches at each end, which are the ways in.
     const W = C_PORCH, back = PORCH_BACK;
-    wing(wall, OPEN, W, 0, 12.4, back, zb);
-    wing(wall, 0, W, 11.9, 12.4, back, zb);
     wing(wall, 0, 1.4, 0, PORCH_H, z, z + 1.6);
     wing(wall, 0, 1.2, 0, PORCH_H, back - 1.4, back);
     wing(wall, 0, W, PORCH_H, 8.9, z, z + 0.5);
     wing(wall, 0, 0.5, PORCH_H, 8.9, z, back);
-    wing('shade', 0, W, PORCH_H, 8, z + 0.5, back);
+    wing('shade', 0.5, W, PORCH_H, 8, z + 0.5, back);
     wing(wall, 0, W, 11.15, 12.4, z, z + 0.5);
-    wing(wall, 0, 0.5, 11.15, 12.4, z, back);
-    wing(wall, 0, W, 11.5, 12.1, z + 0.5, back);
+    wing(wall, 0, 0.5, 11.15, 12.4, z, e > 0 ? T : back);
+    if (e > 0) wing(wall, 0, W, 11.1, 11.6, z + 0.5, back);
+    else wing(wall, 0, W, 11.5, 12.1, z + 0.5, back);
     for (const [u0, u1, v0, v1] of [[0, 1.4, z, z + 1.4], [W - 1.3, W, z, z + 0.5], [0, 0.5, back - 1.4, back]] as const) wing(wall, u0, u1, 8.9, 11.15, v0, v1);
     rail(b, px(1.4), px(W - 1.3), 8.9, z + 0.25);
     rail(b, z + 1.4, back - 1.4, 8.9, px(0.25), true);
     rail(b, px(0.2), px(W), 12.4, z + 0.25);
     rail(b, z + 0.3, T, 12.4, px(0.25), true);
     slats(b, px(-0.4), px(W - 1.5), 15, z + 0.1, T + 0.4);
-    for (const u of [0.5, 3.6, 6.6, 9]) wing('slat', u, u + 0.12, 12.4, 14.85, z + 0.6, z + 0.72);
+    for (const u of [0.5, 3.6, 6.6, 9]) wing('slat', u, u + 0.12, 11.6, 14.85, z + 0.6, z + 0.72);
+    for (const [u0, u1, v0, v1] of [[-0.07, 1.47, z - 0.07, z + 1.67], [-0.07, 1.27, back - 1.47, back]] as const) wing('stone', u0, u1, 0, 0.75, v0, v1);
+    if (e > 0) {
+      wing('tiles', 0.5, W, 8, 8.3, z + 0.5, back + 0.1);
+      continue;
+    }
+    wing(wall, OPEN, W, 0, 12.4, back, zb);
+    wing(wall, 0, W, 11.9, 12.4, back, zb);
     // The way in: a dark passage at ground level under a railed opening, in a plain wall with a stone foot.
     wing(wall, 7.3, W, 0, PORCH_H, back - 1.6, back);
     wing(wall, 3.3, 4.6, 0, PORCH_H, back - 1.6, back);
@@ -196,21 +210,13 @@ function blockC(b: B): void {
     wing('glass', 4.6, 7.3, 0.03, 2.7, back - 0.1, back);
     wing('glass', 4.6, 7.3, 3.7, 6.3, back - 0.1, back);
     for (const u of [5.45, 5.92, 6.4]) wing('metal', u, u + 0.06, 0.03, 2.7, back - 0.16, back - 0.1);
-    if (e < 0) rail(b, px(4.6), px(7.3), 3.7, back - 1.5);
-    else for (const u of [5.05, 5.92, 6.8]) wing('metal', u, u + 0.07, 3.8, 6.3, back - 0.16, back - 0.1);
-    for (const [u0, u1, v0, v1] of [[7.3, W, back - 1.68, back], [3.22, 4.68, back - 1.68, back], [-0.07, 1.47, z - 0.07, z + 1.67], [-0.07, 1.27, back - 1.47, back]] as const) wing('stone', u0, u1, 0, 0.75, v0, v1);
-    // The ends are open corridors on every level.
-    const out = e > 0 ? -1 : 1;
-    openFloors(b, wall, p, out, back, zb, [3.8, 8.3], 11.9, [back + 11]);
-    openFloors(b, wall, t, out, T + 6, zb, [ROW1, ROW2], COR, [T + 13]);
-    openFloors(b, wall, t, out, T + 6, zb, upper, TOP - 0.6, [T + 13]);
+    rail(b, px(4.6), px(7.3), 3.7, back - 1.5);
+    for (const [u0, u1] of [[7.3, W], [3.22, 4.68]] as const) wing('stone', u0, u1, 0, 0.75, back - 1.68, back);
+    // The end is open corridors on every level.
+    openFloors(b, wall, p, 1, back, zb, [3.8, 8.3], 11.9, [back + 11]);
+    openFloors(b, wall, t, 1, T + 6, zb, [ROW1, ROW2], COR, [T + 13]);
+    openFloors(b, wall, t, 1, T + 6, zb, upper, TOP - 0.6, [T + 13]);
   }
-
-  // The library's own floor in the garden-side porch, half a storey above the lawn.
-  const g = GALLERY, lib = LIBRARY - LOW;
-  b.box(wall, g.x0, g.x1, lib - 0.55, lib - 0.02, g.z0, g.z0 + 0.3);
-  b.box(wall, g.x0, g.x1, lib - 0.25, lib - 0.02, g.z0 + 0.3, g.z1);
-  b.box('tiles', g.x0, g.x1, lib - 0.02, lib, g.z0, g.z1 - 1.6);
 }
 
 function blockD(b: B): void {
@@ -279,13 +285,12 @@ function blockD(b: B): void {
   }
 }
 
-/** Block C's letter and library sign, and the big letters on Block D's two towers. */
+/** Block C's letter, and the big letters on Block D's two towers. */
 export function modernSigns() {
   const C = BLOCK_C, D = BLOCK_D, high = LOW + 31.7;
   return [
     nameSign([(C.x0 + C.x1) / 2, LOW + 7.78, C.z0 - 0.06], Math.PI),
     sign('C', 0.95, 0.95, [C.x0 + 0.7, 1.4, C.z0 - 0.04], Math.PI, '#ffffff', '#15171a'),
-    sign('LIBRARY', 2.7, 0.55, [C.x0 + 5.95, 4.75, PORCH_BACK - 1.64], Math.PI, '#ffffff', '#4a3f8c'),
     sign('NUCES', 9.6, 2.1, [D.x0 + 6.5, high, D.z0 - 0.06], Math.PI, '#e9ebec'),
     sign('FAST', 9, 2.1, [D.x1 - 6.5, high, D.z0 - 0.06], Math.PI, '#e9ebec'),
   ];

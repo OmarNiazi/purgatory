@@ -2,6 +2,10 @@
 
 Choices the code cannot explain by itself. Newest first. Add one when you make a choice someone might undo by mistake: what, why, and when to think again.
 
+**Railings do not stop the camera** (28 Dec 2026). A collision box marked `open` blocks people but not the camera. The guards round Block C's stairwell run its full height, and the camera would otherwise be pushed into the player's back on every flight.
+
+**Block C's tower is level with its porch towards Block B, and set back at the other end** (28 Dec 2026). The photos of the garden side show one flat wall from the ground to the roof, and the staircase needs it to go straight up. It only looks lopsided from the lawn.
+
 **Code is checked against itself, not against pictures** (28 Dec 2026). Tests cover walking, the layout, compass directions, the room's rules and the connection. Looks are checked by eye with `window.look`. Think again if visual mistakes start reaching players.
 
 **The server gets the ground, not the furniture** (28 Dec 2026). `shared/world.ts` was split so that the Worker no longer plants trees and builds collision boxes each time it wakes. Its bundle went from 19.6 KB to 8.8 KB. Think again if the server has to check walls.
