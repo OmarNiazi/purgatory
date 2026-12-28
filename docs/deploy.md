@@ -1,8 +1,8 @@
 # Publishing
 
-Published at https://purgatory.omarniazi.workers.dev. There is one environment: a deploy goes straight to players.
+Live at https://purgatory.omarniazi.workers.dev. There is one environment: a deploy goes straight to players.
 
-The first version went out on 27 Dec 2026 under the name `fast-campus`, at https://fast-campus.omarniazi.workers.dev. The new address starts working with the first deploy after the rename. The old one keeps serving the old version until that Worker is deleted in the Cloudflare dashboard.
+The first version, from 27 Dec 2026, is still up at https://fast-campus.omarniazi.workers.dev, as a separate Worker with its own players. It uses the same daily allowance, and stays until it is deleted in the Cloudflare dashboard.
 
 ## Publish
 

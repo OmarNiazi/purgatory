@@ -2,6 +2,8 @@
 
 I'm rebuilding the FAST-NUCES Islamabad campus as a multiplayer 3D game that runs in the browser. You type a name, pick a shirt and walk out onto the CS Lawn with whoever else is online. You can run, jump and chat.
 
+Play it at https://purgatory.omarniazi.workers.dev.
+
 So far it has the lawn, the gardens, the courts and the outsides of Blocks A to D, with the ramp and stairs that connect the three levels. Past the walls you can see the Margalla ridge, Faisal Mosque, Centaurus and the Rawalpindi skyline, each in its real direction. You can't go inside any building yet. The plan is to open the library first and fill it with past papers.
 
 There are no 3D models or image files in here. Every building, tree and texture is drawn in code when the page loads, so the whole game is about a 230 KB download.
